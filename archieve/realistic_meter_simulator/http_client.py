@@ -1,4 +1,5 @@
 import aiohttp
+import os
 import asyncio
 import json
 import logging
@@ -54,8 +55,10 @@ class HTTPClient:
             try:
                 # 10 second timeout for request
                 async with self.session.post(
-                    self.api_url, 
-                    json=payload, 
+                    self.api_url,
+                    json=payload,
+                    # Gateway key required by POST /api/readings (backend/scripts/create_gateway_key.py)
+                    headers={"X-Device-Token": os.environ.get("IEMAS_GATEWAY_KEY", "")},
                     timeout=aiohttp.ClientTimeout(total=10)
                 ) as response:
                     status = response.status

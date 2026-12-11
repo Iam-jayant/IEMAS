@@ -9,11 +9,12 @@
 // ================================================================
 // 1. NETWORK & BACKEND CONFIGURATION
 // ================================================================
-const char* WIFI_SSID     = "pattagobi";
-const char* WIFI_PASSWORD = "12345@678";
+
+// Wi-Fi credentials and the gateway key live in secrets.h (git-ignored).
+// Copy secrets.example.h to secrets.h and fill it in.
+#include "secrets.h"
 
 const char* BACKEND_URL   = "https://iemas.onrender.com/api/readings";
-const char* DEVICE_TOKEN  = ""; 
 
 // Production Polling interval: 30 seconds
 const unsigned long COLLECTION_INTERVAL_MS = 30000;
@@ -160,6 +161,10 @@ bool transmitToBackend(const String& payload) {
     } else {
       Serial.printf("[HTTP] FAILED (HTTP %d)\n", httpCode);
       http.end();
+      if (httpCode == 401) {
+        Serial.println("[HTTP] Rejected: DEVICE_TOKEN in secrets.h is missing, wrong or revoked");
+        return false;
+      }
       if (attempt < maxRetries) delay(delaysMs[attempt - 1]);
     }
   }

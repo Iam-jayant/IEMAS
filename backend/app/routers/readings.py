@@ -21,7 +21,8 @@ from app.models.schemas import (
     ErrorResponse
 )
 from app.models.database import MeterReading, Meter
-from app.services.alert_service import AlertService
+from app.services.alert_service import evaluate_reading_in_new_session
+from app.services.gateway_auth import authenticate_gateway
 from app.websocket import broadcast_reading_to_clients
 from app.auth import get_current_user
 
@@ -63,8 +64,9 @@ def create_reading(
     Requirements: 1.2, 1.4, 1.5, 1.6, 9.6, 9.7, 9.8, 10.5
     """
     try:
-        # Validate device token if configured in settings
-        if settings.DEVICE_API_KEY and x_device_token != settings.DEVICE_API_KEY:
+        # Only authenticated gateways may write readings or create meters.
+        gateway = authenticate_gateway(db, x_device_token)
+        if gateway is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or missing X-Device-Token"
@@ -78,7 +80,12 @@ def create_reading(
                     meter_id=reading.meter_id,
                     name=reading.name or f"Meter {reading.meter_id}",
                     location=reading.location or "Shopfloor Panel",
-                    modbus_config={"type": "RTU", "auto_registered": True}
+                    # Record which gateway introduced the meter, for audits.
+                    modbus_config={
+                        "type": "RTU",
+                        "auto_registered": True,
+                        "registered_by_gateway": gateway.name,
+                    }
                 )
                 db.add(meter)
                 db.commit()
@@ -123,13 +130,10 @@ def create_reading(
         db.commit()
         db.refresh(db_reading)
         
-        # Trigger alert evaluation in background (Task 4.1 - Requirement 5.1)
-        alert_service = AlertService(db)
-        background_tasks.add_task(
-            alert_service.evaluate_reading,
-            reading,
-            reading.meter_id
-        )
+        # Trigger alert evaluation in background (Task 4.1 - Requirement 5.1).
+        # It opens its own session: since FastAPI 0.106 the request's session
+        # is closed before background tasks run.
+        background_tasks.add_task(evaluate_reading_in_new_session, reading, reading.meter_id)
 
         # Broadcast live reading to connected WebSocket clients (sub-second UI update)
         reading_dict = reading.model_dump() if hasattr(reading, "model_dump") else reading.dict()

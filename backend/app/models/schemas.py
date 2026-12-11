@@ -216,8 +216,19 @@ class AlertResponse(AlertCreate):
     dismissed_at: Optional[datetime] = Field(None, description="Dismissal timestamp")
     dismissed_by: Optional[str] = Field(None, description="User who dismissed")
     created_at: datetime = Field(..., description="Alert creation timestamp")
+    # Lifecycle: one alert per excursion (see services/alert_service.py)
+    resolved_at: Optional[datetime] = Field(None, description="When readings returned to normal; null while ongoing")
+    last_seen_at: Optional[datetime] = Field(None, description="Last reading that violated the limit")
+    peak_value: Optional[float] = Field(None, description="Worst value during the excursion")
+    occurrences: int = Field(1, description="Readings past the limit during this excursion")
 
-    @field_validator('timestamp', 'created_at', 'acknowledged_at', 'dismissed_at', mode='after', check_fields=False)
+    @field_validator('acknowledged_by', 'dismissed_by', mode='before', check_fields=False)
+    @classmethod
+    def user_id_to_str(cls, v):
+        # Columns are UUID (FK to auth.users); psycopg2 returns uuid.UUID objects.
+        return str(v) if v is not None else None
+
+    @field_validator('timestamp', 'created_at', 'acknowledged_at', 'dismissed_at', 'resolved_at', 'last_seen_at', mode='after', check_fields=False)
     @classmethod
     def ensure_tz(cls, v: datetime) -> datetime:
         if v and v.tzinfo is None:

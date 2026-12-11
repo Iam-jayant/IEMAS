@@ -8,8 +8,9 @@ from contextlib import asynccontextmanager
 import os
 from dotenv import load_dotenv
 
-# Load environment variables
-load_dotenv(override=True)
+# Load .env for local development. Real environment variables (Render, CI,
+# tests) take precedence; override=True let a stale local .env silently win.
+load_dotenv(override=False)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

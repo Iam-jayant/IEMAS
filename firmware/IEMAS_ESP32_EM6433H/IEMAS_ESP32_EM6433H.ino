@@ -6,13 +6,14 @@
 #include <SPI.h>
 #include <SD.h>
 
-const char* WIFI_SSID     = "pattagobi";
-const char* WIFI_PASSWORD = "12345@678";
 
 // Backend URL
+// Wi-Fi credentials and the gateway key live in secrets.h (git-ignored).
+// Copy secrets.example.h to secrets.h and fill it in.
+#include "secrets.h"
+
 const char* BACKEND_URL   = "https://iemas.onrender.com/api/readings";
 const char* METER_ID      = "CNC DX 250";
-const char* DEVICE_TOKEN  = ""; 
 
 const unsigned long COLLECTION_INTERVAL_MS = 10000;
 
@@ -158,6 +159,10 @@ bool transmitToBackend(const String& payload) {
     } else {
       Serial.printf("[HTTP] FAILED (HTTP %d)\n", httpCode);
       http.end();
+      if (httpCode == 401) {
+        Serial.println("[HTTP] Rejected: DEVICE_TOKEN in secrets.h is missing, wrong or revoked");
+        return false;
+      }
       if (attempt < maxRetries) delay(delaysMs[attempt - 1]);
     }
   }

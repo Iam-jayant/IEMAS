@@ -63,3 +63,5 @@ coverage/
 *.db
 *.sqlite
 *.sqlite3
+# Firmware secrets (Wi-Fi credentials, gateway keys)
+firmware/**/secrets.h

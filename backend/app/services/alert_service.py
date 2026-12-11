@@ -2,12 +2,71 @@
 Alert Evaluation Service
 Evaluates meter readings against thresholds and generates alerts
 """
+import logging
 from datetime import datetime
-from typing import List, Optional, Dict
+from typing import List, Literal, Optional, Dict
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from app.models.database import Alert, Threshold, MeterReading
 from app.models.schemas import MeterReadingCreate, AlertResponse
-import asyncio
+
+logger = logging.getLogger("iemas.alerts")
+
+# Hysteresis: an alert clears only when the value is clearly back in range, so a
+# meter hovering at its limit does not open and close an alert every reading.
+RESOLVE_POWER_RATIO = 0.95  # HIGH_POWER clears at or below 95% of the limit
+RESOLVE_PF_MARGIN = 0.02  # LOW_POWER_FACTOR clears at limit + 0.02 or better
+# Power factor is meaningless with (almost) no load: an idle motor reads PF ~0.
+PF_MIN_LOAD_FRACTION = 0.05  # of the meter's high power limit
+PF_MIN_LOAD_KW = 0.5
+
+State = Literal["violation", "clear", "hold"]
+
+
+def pf_min_load_kw(high_power_limit: float) -> float:
+    return max(PF_MIN_LOAD_KW, PF_MIN_LOAD_FRACTION * high_power_limit)
+
+
+def classify(kind: str, value: float, limit: float, active_power: float, high_power_limit: float) -> State:
+    """Pure rule: is this reading a violation, clearly back in range, or in between?"""
+    if kind == "HIGH_POWER":
+        if value > limit:
+            return "violation"
+        return "clear" if value <= limit * RESOLVE_POWER_RATIO else "hold"
+    # LOW_POWER_FACTOR: compare magnitude (capacitive loads report negative PF)
+    if active_power < pf_min_load_kw(high_power_limit):
+        return "clear"  # not applicable while idle; closes any open PF alert
+    pf = abs(value)
+    if pf < limit:
+        return "violation"
+    return "clear" if pf >= limit + RESOLVE_PF_MARGIN else "hold"
+
+
+def worse(kind: str, current: Optional[float], value: float) -> float:
+    """Peak of an excursion: highest power, lowest power factor."""
+    if current is None:
+        return value
+    if kind == "HIGH_POWER":
+        return max(current, value)
+    return value if abs(value) < abs(current) else current
+
+
+async def evaluate_reading_in_new_session(reading: MeterReadingCreate, meter_id: str) -> None:
+    """Background-task entry point with its own DB session."""
+    from app.database import SessionLocal
+
+    if SessionLocal is None:  # DEV_MODE: no database
+        return
+    db = SessionLocal()
+    try:
+        await AlertService(db).evaluate_reading(reading, meter_id)
+    except Exception:
+        db.rollback()
+        logger.exception("Alert evaluation failed for meter %s", meter_id)
+    finally:
+        db.close()
 
 
 class AlertService:
@@ -18,65 +77,104 @@ class AlertService:
     
     async def evaluate_reading(self, reading: MeterReadingCreate, meter_id: str) -> List[AlertResponse]:
         """
-        Evaluate a meter reading against configured thresholds
-        Generates alerts for threshold violations
-        
-        Args:
-            reading: MeterReadingCreate object with meter data
-            meter_id: Meter identifier
-            
-        Returns:
-            List of generated alerts (if any)
+        Evaluate a reading against the meter's thresholds using an alert
+        lifecycle instead of one alert per reading:
+
+          * first reading past a limit      -> open ONE alert, broadcast it
+          * further readings past the limit -> update last_seen / peak / count
+          * reading back inside the band    -> resolve the alert (hysteresis)
+          * power factor on an idle meter   -> not evaluated (meaningless)
+
+        Returns the alerts opened by this reading (usually none).
         """
-        alerts_generated = []
-        
-        # Get thresholds for this meter
         threshold = self.get_threshold(meter_id)
-        
         if not threshold:
-            # No thresholds configured, skip evaluation
-            return alerts_generated
-        
-        # Check high power threshold
-        if reading.active_power > threshold.high_power_threshold:
-            alert = self.create_alert(
-                meter_id=meter_id,
-                alert_type="HIGH_POWER",
-                measured_value=reading.active_power,
-                threshold_value=threshold.high_power_threshold,
-                timestamp=reading.timestamp
-            )
-            alerts_generated.append(alert)
-        
-        # Check low power factor threshold
-        if reading.power_factor < threshold.low_power_factor_threshold:
-            alert = self.create_alert(
-                meter_id=meter_id,
-                alert_type="LOW_POWER_FACTOR",
-                measured_value=reading.power_factor,
-                threshold_value=threshold.low_power_factor_threshold,
-                timestamp=reading.timestamp
-            )
-            alerts_generated.append(alert)
-        
-        # Broadcast alerts to WebSocket clients
-        if alerts_generated:
-            from app.websocket import broadcast_alert_to_clients
-            for alert in alerts_generated:
-                try:
-                    await broadcast_alert_to_clients({
-                        "id": alert.id,
-                        "meter_id": alert.meter_id,
-                        "alert_type": alert.alert_type,
-                        "measured_value": alert.measured_value,
-                        "threshold_value": alert.threshold_value,
-                        "timestamp": alert.timestamp.isoformat() if alert.timestamp else None
-                    })
-                except Exception as e:
-                    print(f"Failed to broadcast alert: {e}")
-        
-        return alerts_generated
-    
+            return []
+
+        opened: List[Alert] = []
+        resolved: List[Alert] = []
+        checks = (
+            ("HIGH_POWER", reading.active_power, threshold.high_power_threshold),
+            ("LOW_POWER_FACTOR", reading.power_factor, threshold.low_power_factor_threshold),
+        )
+        for kind, value, limit in checks:
+            state = classify(kind, value, limit, reading.active_power, threshold.high_power_threshold)
+            current = self.get_open_alert(meter_id, kind)
+
+            if state == "violation":
+                if current is not None:
+                    current.last_seen_at = reading.timestamp
+                    current.occurrences = (current.occurrences or 1) + 1
+                    current.peak_value = worse(kind, current.peak_value, value)
+                    self.db.commit()
+                else:
+                    alert = Alert(
+                        meter_id=meter_id,
+                        alert_type=kind,
+                        measured_value=value,
+                        threshold_value=limit,
+                        timestamp=reading.timestamp,
+                        last_seen_at=reading.timestamp,
+                        peak_value=value,
+                        occurrences=1,
+                        acknowledged=False,
+                        dismissed=False,
+                    )
+                    self.db.add(alert)
+                    try:
+                        self.db.commit()
+                    except IntegrityError:
+                        # A concurrent reading opened the same alert first
+                        # (unique index uq_alerts_one_open, migration 005).
+                        self.db.rollback()
+                        continue
+                    self.db.refresh(alert)
+                    opened.append(alert)
+            elif state == "clear" and current is not None:
+                current.resolved_at = reading.timestamp
+                self.db.commit()
+                resolved.append(current)
+            # "hold": inside the hysteresis band, keep whatever state we have
+
+        await self._broadcast(opened, resolved)
+        return [AlertResponse.model_validate(a) for a in opened]
+
+    def get_open_alert(self, meter_id: str, alert_type: str) -> Optional[Alert]:
+        """The unresolved alert for this meter and type, if any. Dismissing an
+        alert does not resolve it: the excursion is still happening."""
+        return (
+            self.db.query(Alert)
+            .filter(Alert.meter_id == meter_id, Alert.alert_type == alert_type, Alert.resolved_at.is_(None))
+            .order_by(Alert.timestamp.desc())
+            .first()
+        )
+
+    async def _broadcast(self, opened: List[Alert], resolved: List[Alert]) -> None:
+        from app.websocket import broadcast_alert_to_clients, manager
+
+        for alert in opened:
+            try:
+                await broadcast_alert_to_clients({
+                    "id": alert.id,
+                    "meter_id": alert.meter_id,
+                    "alert_type": alert.alert_type,
+                    "measured_value": alert.measured_value,
+                    "threshold_value": alert.threshold_value,
+                    "timestamp": alert.timestamp.isoformat() if alert.timestamp else None,
+                })
+            except Exception as e:
+                logger.warning("Failed to broadcast alert %s: %s", alert.id, e)
+        for alert in resolved:
+            try:
+                await manager.broadcast_system_message("alert_resolved", {
+                    "id": alert.id,
+                    "meter_id": alert.meter_id,
+                    "alert_type": alert.alert_type,
+                    "resolved_at": alert.resolved_at.isoformat() if alert.resolved_at else None,
+                })
+            except Exception as e:
+                logger.warning("Failed to broadcast resolution of %s: %s", alert.id, e)
+
     def get_threshold(self, meter_id: str) -> Optional[Threshold]:
         """
         Get threshold configuration for a specific meter

@@ -1,9 +1,9 @@
 """
 Health check endpoints for system monitoring
 """
-from fastapi import APIRouter, status, Depends
+from fastapi import APIRouter, status, Depends, Response
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.schemas import HealthCheckResponse
 from datetime import datetime
@@ -13,7 +13,7 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/", response_model=HealthCheckResponse, status_code=status.HTTP_200_OK)
-async def health_check(db: AsyncSession = Depends(get_db)):
+def health_check(response: Response, db: Session = Depends(get_db)):
     """
     Health check endpoint - returns system status and database connectivity
     No authentication required
@@ -29,14 +29,17 @@ async def health_check(db: AsyncSession = Depends(get_db)):
     # Check database connectivity
     try:
         # Try to execute a simple query
-        result = await db.execute(text("SELECT 1"))
+        # get_db yields a synchronous Session; awaiting it always raised, so
+        # this endpoint used to report "unhealthy" even with a working database.
+        result = db.execute(text("SELECT 1"))
         result.scalar()
         health_data["database_connected"] = True
     except Exception as e:
         health_data["status"] = "unhealthy"
         health_data["database_connected"] = False
         
-        # Return 503 Service Unavailable if database is down
+        # 503 so uptime monitors and load balancers notice a dead database.
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return HealthCheckResponse(**health_data)
     
     return HealthCheckResponse(**health_data)

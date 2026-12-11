@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { withAccessToken } from '@/lib/api';
 
 /**
  * Alert interface matching backend schema
@@ -135,7 +136,7 @@ export function useWebSocket(url: string): UseWebSocketReturn {
   /**
    * Connect to WebSocket server
    */
-  const connect = useCallback(() => {
+  const connect = useCallback(async () => {
     // Don't connect if component is unmounted or already connected
     if (!mountedRef.current || wsRef.current?.readyState === WebSocket.OPEN) {
       return;
@@ -143,7 +144,8 @@ export function useWebSocket(url: string): UseWebSocketReturn {
 
     try {
       console.log('[WebSocket] Connecting to:', url);
-      const ws = new WebSocket(url);
+      // The backend closes unauthenticated sockets with code 4401.
+      const ws = new WebSocket(await withAccessToken(url));
 
       ws.onopen = () => {
         console.log('[WebSocket] Connected');

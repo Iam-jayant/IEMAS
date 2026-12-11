@@ -26,7 +26,7 @@ router = APIRouter()
         500: {"model": ErrorResponse, "description": "Internal server error"}
     }
 )
-async def get_threshold(
+def get_threshold(
     meter_id: str,
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -40,7 +40,7 @@ async def get_threshold(
     """
     try:
         alert_service = AlertService(db)
-        threshold = await alert_service.get_threshold(meter_id)
+        threshold = alert_service.get_threshold(meter_id)
         
         if not threshold:
             raise HTTPException(
@@ -67,7 +67,7 @@ async def get_threshold(
         500: {"model": ErrorResponse, "description": "Internal server error"}
     }
 )
-async def update_threshold(
+def update_threshold(
     meter_id: str,
     threshold_config: ThresholdConfig,
     user: dict = Depends(get_current_user),
@@ -87,7 +87,7 @@ async def update_threshold(
         from sqlalchemy import select
         from app.models.database import Meter
         
-        result = await db.execute(
+        result = db.execute(
             select(Meter).where(Meter.meter_id == meter_id)
         )
         meter = result.scalar_one_or_none()
@@ -113,7 +113,7 @@ async def update_threshold(
         
         # Update threshold
         alert_service = AlertService(db)
-        threshold = await alert_service.update_threshold(
+        threshold = alert_service.update_threshold(
             meter_id=meter_id,
             high_power_threshold=threshold_config.high_power_threshold,
             low_power_factor_threshold=threshold_config.low_power_factor_threshold
@@ -147,7 +147,7 @@ async def update_threshold(
         500: {"model": ErrorResponse, "description": "Internal server error"}
     }
 )
-async def create_threshold(
+def create_threshold(
     meter_id: str,
     threshold_config: ThresholdConfig,
     user: dict = Depends(get_current_user),
@@ -167,7 +167,7 @@ async def create_threshold(
         from sqlalchemy import select
         from app.models.database import Meter, Threshold
         
-        result = await db.execute(
+        result = db.execute(
             select(Meter).where(Meter.meter_id == meter_id)
         )
         meter = result.scalar_one_or_none()
@@ -179,7 +179,7 @@ async def create_threshold(
             )
         
         # Check if threshold already exists
-        result = await db.execute(
+        result = db.execute(
             select(Threshold).where(Threshold.meter_id == meter_id)
         )
         existing = result.scalar_one_or_none()
@@ -205,7 +205,7 @@ async def create_threshold(
         
         # Create threshold
         alert_service = AlertService(db)
-        threshold = await alert_service.update_threshold(
+        threshold = alert_service.update_threshold(
             meter_id=meter_id,
             high_power_threshold=threshold_config.high_power_threshold,
             low_power_factor_threshold=threshold_config.low_power_factor_threshold
@@ -238,7 +238,7 @@ async def create_threshold(
         500: {"model": ErrorResponse, "description": "Internal server error"}
     }
 )
-async def delete_threshold(
+def delete_threshold(
     meter_id: str,
     user: dict = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -253,7 +253,7 @@ async def delete_threshold(
         from app.models.database import Threshold
         
         # Check if threshold exists
-        result = await db.execute(
+        result = db.execute(
             select(Threshold).where(Threshold.meter_id == meter_id)
         )
         threshold = result.scalar_one_or_none()
@@ -265,10 +265,10 @@ async def delete_threshold(
             )
         
         # Delete the threshold
-        await db.execute(
+        db.execute(
             delete(Threshold).where(Threshold.meter_id == meter_id)
         )
-        await db.commit()
+        db.commit()
         
         return APIResponse(
             status="success",

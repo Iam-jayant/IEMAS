@@ -112,6 +112,14 @@ class Alert(Base):
     dismissed_by = Column(String(255))  # User ID from Supabase Auth
     created_at = Column(TIMESTAMP, server_default=func.now())
 
+    # Lifecycle (migration 005). One alert covers a whole excursion: it opens on
+    # the first reading past the limit, is updated while the condition lasts and
+    # is resolved once readings return inside the hysteresis band.
+    resolved_at = Column(TIMESTAMP)  # NULL = condition still present
+    last_seen_at = Column(TIMESTAMP)  # last reading that violated the limit
+    peak_value = Column(Float)  # worst value during the excursion
+    occurrences = Column(Integer, nullable=False, default=1, server_default="1")
+
     # Relationships
     meter = relationship("Meter", back_populates="alerts")
 
@@ -122,3 +130,22 @@ class Alert(Base):
 
     def __repr__(self):
         return f"<Alert(id={self.id}, meter_id='{self.meter_id}', type='{self.alert_type}', value={self.measured_value})>"
+
+
+class GatewayKey(Base):
+    """
+    Per-gateway credential for reading ingestion (migration 006).
+    Only a SHA-256 hash of the key is stored; the key itself is shown once
+    when created (scripts/create_gateway_key.py).
+    """
+    __tablename__ = "gateway_keys"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), nullable=False)  # e.g. "PMCC panel gateway"
+    key_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(TIMESTAMP, server_default=func.now())
+    last_used_at = Column(TIMESTAMP)
+    revoked_at = Column(TIMESTAMP)
+
+    def __repr__(self):
+        return f"<GatewayKey(id={self.id}, name={self.name!r}, revoked={self.revoked_at is not None})>"

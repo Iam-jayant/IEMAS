@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { api } from '@/lib/api'
 import {
   Clock,
   Download,
@@ -73,9 +74,7 @@ export default function HistoricalDataPage() {
       }
       params.append('limit', limit.toString())
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/readings?${params}`)
-      if (!response.ok) throw new Error('Failed to fetch readings')
-      return response.json()
+      return api.get(`/api/readings?${params}`)
     },
     enabled: shouldFetch,
   })
@@ -103,8 +102,7 @@ export default function HistoricalDataPage() {
     }
     params.append('limit', limit.toString())
 
-    const url = `${process.env.NEXT_PUBLIC_API_URL}/api/readings/export/${format}?${params}`
-    window.open(url, '_blank')
+    void api.download(`/api/readings/export/${format}?${params}`, `iemas-readings.${format}`)
   }
 
   const handlePrint = () => {

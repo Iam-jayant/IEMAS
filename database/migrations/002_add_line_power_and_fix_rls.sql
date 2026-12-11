@@ -86,8 +86,11 @@ CREATE POLICY "alerts_delete_all" ON alerts FOR DELETE USING (true);
 
 
 -- ─── Step 4: Refresh the latest_meter_readings view ────────────────────────
--- The view needs to include the new columns automatically via `meter_readings.*`
-CREATE OR REPLACE VIEW latest_meter_readings AS
+-- The view needs to include the new columns automatically via `meter_readings.*`.
+-- Drop first: CREATE OR REPLACE cannot insert columns before existing ones, and
+-- on a fresh install (schema.sql) that error rolled back this whole migration.
+DROP VIEW IF EXISTS latest_meter_readings;
+CREATE VIEW latest_meter_readings AS
 SELECT DISTINCT ON (meter_id)
     meter_readings.*,
     meters.name as meter_name,

@@ -1,7 +1,8 @@
 """
 WebSocket Router for Real-Time Alert Broadcasting
 """
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, Query
+from app.auth import authenticate_websocket, get_current_user
 from app.websocket import manager
 import asyncio
 
@@ -17,7 +18,8 @@ async def websocket_alerts_endpoint(
     WebSocket endpoint for real-time alert broadcasting
     
     Clients connect to this endpoint to receive real-time alerts.
-    No authentication required for WebSocket connection (authentication happens at dashboard level).
+    Requires a Supabase access token as the `token` query parameter;
+    invalid or expired tokens are closed with code 4401.
     
     Message format:
     ```json
@@ -37,6 +39,9 @@ async def websocket_alerts_endpoint(
     
     Requirements: 5.5, 5.6
     """
+    # Same Supabase access token as the REST API, passed as ?token=
+    if await authenticate_websocket(websocket) is None:
+        return
     await manager.connect(websocket, client_id)
     
     try:
@@ -80,6 +85,9 @@ async def websocket_system_endpoint(
     
     Requirements: 10.1, 10.2
     """
+    # Same Supabase access token as the REST API, passed as ?token=
+    if await authenticate_websocket(websocket) is None:
+        return
     await manager.connect(websocket, client_id)
     
     try:
@@ -106,7 +114,7 @@ async def websocket_system_endpoint(
 
 
 @router.get("/stats")
-async def get_websocket_stats():
+async def get_websocket_stats(user: dict = Depends(get_current_user)):
     """
     Get WebSocket connection statistics
     
