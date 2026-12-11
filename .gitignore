@@ -36,8 +36,22 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-example
+
 
 # generated native folders
 /ios
 /android
+
+# env (never commit real values; .env.example is the template)
+.env
+.env.*
+!.env.example
+
+# test output
+coverage/
+
+# supabase local state
+supabase/.temp/
+supabase/.branches/
+
+.claude/
