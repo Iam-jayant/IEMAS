@@ -1,0 +1,9 @@
+# Supabase CLI config for the LEM app's server-side pieces.
+# Link to the plant project with:  supabase link --project-ref <ref>
+
+project_id = "lemken-energy-monitor"
+
+[functions.push-alerts]
+# Called by a database webhook, not a user. Authenticated with
+# the x-webhook-secret header instead (see index.ts).
+verify_jwt = false
