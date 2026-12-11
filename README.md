@@ -1,56 +1,77 @@
-# Welcome to your Expo app 👋
+# Lemken Energy Monitor (LEM)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+iOS and Android app for live plant energy monitoring: per-meter load and
+power quality, threshold alerts with push notifications, history charts, CSV
+export and an AI assistant. It is the mobile client for the IEMAS
+energy-monitoring backend (FastAPI + Supabase).
 
-## Get started
+Built with **Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router · TanStack Query · Supabase**.
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Quick start
 
 ```bash
-npm run reset-project
+npm ci
+npm start           # scan the QR code with Expo Go (Android/iOS), or press w for web
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Tap **Explore with demo data**. The demo runs an on-device plant simulator, so
+it needs no backend, account or network.
 
-### Other setup steps
+To use the live backend: copy `.env.example` to `.env.local`, set
+`EXPO_PUBLIC_DATA_SOURCE=live` (and Supabase keys for sign-in), restart Metro.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## What it does
 
-## Learn more
+| Screen       | Highlights                                                                                                                                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overview     | Plant load now, meters online, average PF, alerts needing attention, top consumers                                                                                         |
+| Meters       | Search, online/offline filter, offline meters first                                                                                                                        |
+| Meter detail | Power / PF / voltage / current charts (1h–7d) with threshold lines, phase balance, energy used, device health, editable thresholds, CSV export                             |
+| Alerts       | Triage-sorted open list, history, acknowledge / dismiss (optimistic, with rollback)                                                                                        |
+| Assistant    | Natural-language questions about the plant                                                                                                                                 |
+| Settings     | Account, notifications (types, critical only, quiet hours), accessibility (text size, high contrast, reduce motion, spoken units), privacy and data, help, about, licenses |
+| First run    | Boot screen, onboarding, sign in, password reset, notification primer, What’s new after updates                                                                            |
 
-To learn more about developing your project with Expo, look at the following resources:
+Cross-cutting: realtime WebSocket updates, push notifications when the app is
+closed, offline-first cache, light/dark, accessibility labels throughout.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Engineering
 
-## Join the community
+|              |                                                                                                                                                         |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture | [High-level design](docs/architecture/HLD.md) · [Low-level design](docs/architecture/LLD.md) · [ADRs](docs/adr/)                                        |
+| Contracts    | [API contract](docs/API_CONTRACT.md) · [Known backend issues](docs/KNOWN_BACKEND_ISSUES.md)                                                             |
+| Quality      | [Edge cases](docs/EDGE_CASES.md) · [Testing strategy](docs/TESTING.md) · [Manual test plan](docs/TEST_PLAN.md) · [Accessibility](docs/ACCESSIBILITY.md) |
+| Release      | [Release checklist](docs/RELEASE_CHECKLIST.md)                                                                                                          |
+| Operations   | [Deployment & release](docs/DEPLOYMENT.md) · [Runbook](docs/RUNBOOK.md) · [Security](docs/SECURITY.md)                                                  |
+| Process      | [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)                                                                                             |
 
-Join our community of developers creating universal apps.
+```
+src/app        routes (Expo Router)          src/data     DataSource (live | demo), hooks, cache
+src/domain     schemas + pure business rules src/realtime WebSocket lifecycle → cache
+src/auth       Supabase + SecureStore        src/ui       design tokens + components
+supabase/      push token table, RLS, Edge Function
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Scripts
+
+| Command                               | Does                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `npm start`                           | Metro dev server                                                     |
+| `npm run verify`                      | typecheck + lint + format check + tests with coverage (what CI runs) |
+| `npm test`                            | Jest                                                                 |
+| `npm run doctor`                      | Expo dependency health                                               |
+| `npm run icons`                       | Regenerate app icon, adaptive icon, splash and favicon               |
+| `npm run licenses`                    | Regenerate the open-source license list (fails on copyleft)          |
+| `npx eas-cli build --profile preview` | Installable internal build (APK / ad-hoc iOS)                        |
+
+## Builds
+
+| Profile     | App name    | Bundle id                   | Use                                     |
+| ----------- | ----------- | --------------------------- | --------------------------------------- |
+| development | LEM Dev     | `com.iamjayant.lem.dev`     | dev client, needed for push             |
+| preview     | LEM Preview | `com.iamjayant.lem.preview` | internal testers, OTA channel `preview` |
+| production  | LEM         | `com.iamjayant.lem`         | stores, OTA channel `production`        |
+
+> Remote push notifications need a development or store build. Expo Go cannot
+> receive them (Android, SDK 53+). Everything else works in Expo Go.
