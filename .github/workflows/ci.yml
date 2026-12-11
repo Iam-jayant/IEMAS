@@ -1,0 +1,64 @@
+# Quality gate: runs on every PR and on main. A PR cannot merge unless this is
+# green (enable "Require status checks" on the main branch protection rule).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Typecheck, lint, test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Unit + contract tests
+        run: npm run test:ci
+
+      - name: Open-source licenses are current and permissive
+        # Fails on copyleft dependencies and on a stale Settings > About > Licenses list.
+        run: npm run licenses && git diff --exit-code -- src/content/licenses.json
+
+      - name: Expo dependency health
+        # Fails on SDK-incompatible native module versions before they reach a build.
+        run: npx expo-doctor
+
+      - name: Bundle check (Android + iOS JS)
+        # Catches Metro resolution errors that tsc cannot see (e.g. a platform
+        # file missing). Does not need native toolchains.
+        run: npx expo export --platform android --platform ios --output-dir /tmp/export
+        env:
+          EXPO_PUBLIC_DATA_SOURCE: demo
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7

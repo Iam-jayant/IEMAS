@@ -1,0 +1,40 @@
+# Over-the-air JS update to the "preview" channel on every merge to main.
+# Internal testers on a preview build get the change on next app launch,
+# no store review. Native changes still need a new build (see eas-build.yml).
+name: EAS Update (preview)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: eas-update-preview
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Skip cleanly in forks / before EAS is set up.
+    if: ${{ vars.EAS_ENABLED == 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      - run: npm run verify
+      - name: Publish update
+        run: eas update --channel preview --environment preview --message "${{ github.event.head_commit.message || 'manual' }}" --non-interactive
+        env:
+          APP_ENV: preview
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}

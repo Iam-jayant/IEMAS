@@ -1,0 +1,51 @@
+# Native builds on EAS (cloud macOS + Linux; no Xcode needed locally).
+#  - Manual: pick a profile from the Actions tab.
+#  - Tag v*.*.*: production build for both stores, then submit to
+#    TestFlight / Play internal track.
+name: EAS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Build profile
+        type: choice
+        options: [development, preview, production]
+        default: preview
+      platform:
+        description: Platform
+        type: choice
+        options: [all, android, ios]
+        default: all
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ vars.EAS_ENABLED == 'true' }}
+    env:
+      PROFILE: ${{ github.event.inputs.profile || 'production' }}
+      PLATFORM: ${{ github.event.inputs.platform || 'all' }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+      - run: npm run verify
+      - name: Build
+        run: eas build --profile "$PROFILE" --platform "$PLATFORM" --non-interactive --no-wait
+      - name: Submit to stores
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: eas submit --profile production --platform all --latest --non-interactive --no-wait
