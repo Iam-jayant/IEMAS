@@ -16,7 +16,7 @@ import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-provider';
 import { AuthField } from '@/features/sign-in/auth-field';
-import { LoadTrace } from '@/features/sign-in/load-trace';
+import { ShiftDial } from '@/features/sign-in/shift-dial';
 import { toAppError } from '@/lib/errors';
 import { setPreferences, usePreferences } from '@/state/preferences';
 import { useReducedMotion } from '@/ui/a11y';
@@ -41,6 +41,7 @@ export default function LoginScreen() {
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'password' | 'demo' | null>(null);
+  const [heroHeight, setHeroHeight] = useState(0);
   const passwordRef = useRef<TextInputInstance>(null);
   const email = lastEmail ?? typedEmail;
 
@@ -133,8 +134,8 @@ export default function LoginScreen() {
             </Pressable>
           </Row>
 
-          <View style={styles.hero}>
-            <LoadTrace />
+          <View style={styles.hero} onLayout={(e) => setHeroHeight(e.nativeEvent.layout.height)}>
+            {heroHeight ? <ShiftDial size={Math.max(120, Math.min(260, heroHeight - 16))} /> : null}
           </View>
 
           <Animated.View
@@ -276,7 +277,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
   bar: { justifyContent: 'space-between', paddingHorizontal: space.xl, paddingTop: space.sm },
   help: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -space.md },
-  hero: { flexGrow: 1, justifyContent: 'flex-end', minHeight: 96, paddingTop: space.lg, marginBottom: -space.xs },
+  hero: { flexGrow: 1, flexBasis: 0, minHeight: 140, alignItems: 'center', justifyContent: 'center' },
   sheet: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
