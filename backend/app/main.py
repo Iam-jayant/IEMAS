@@ -36,14 +36,20 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# Configure CORS
+# Configure CORS: built-in origins plus the comma-separated CORS_ORIGINS
+# setting, so new clients (e.g. the LEM web build) need no code change.
+from app.config import settings
+
+_DEFAULT_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "https://iemas-hq.vercel.app",
+]
+_extra_origins = [o.strip().rstrip("/") for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "https://iemas-hq.vercel.app"
-    ],
+    allow_origins=list(dict.fromkeys(_DEFAULT_ORIGINS + _extra_origins)),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
