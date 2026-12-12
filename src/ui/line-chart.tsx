@@ -16,6 +16,7 @@ import { downsample } from '@/domain/rules';
 import { formatTime } from '@/lib/format';
 
 import { speak } from './a11y';
+import { useScrub } from './charts/use-scrub';
 import { font, useTheme } from './theme';
 
 export interface ChartPoint {
@@ -74,6 +75,8 @@ export function LineChart({
   format,
   label,
   live,
+  zero,
+  formatTick = (ms) => formatTime(new Date(ms).toISOString()),
 }: {
   points: ChartPoint[];
   height?: number;
@@ -84,6 +87,9 @@ export function LineChart({
   label: string;
   /** Draw the live dot at the last point. */
   live?: boolean;
+  /** Start the value axis at zero (power, current), so the area is honest. */
+  zero?: boolean;
+  formatTick?: (ms: number) => string;
 }) {
   const t = useTheme();
   const [width, setWidth] = useState(0);
@@ -111,8 +117,9 @@ export function LineChart({
       max += 1;
       min = Math.max(0, min - 1);
     }
+    if (zero) min = 0;
     const span = max - min;
-    min -= span * 0.06;
+    if (!zero) min -= span * 0.06;
     max += span * 0.06;
     const t0 = pts[0].t;
     const t1 = pts[pts.length - 1].t || t0 + 1;
@@ -122,8 +129,17 @@ export function LineChart({
     const ys = pts.map((p) => y(p.v));
     const line = monotonePath(xs, ys);
     const area = `${line} L${xs[xs.length - 1].toFixed(1)},${plotH} L${xs[0].toFixed(1)},${plotH} Z`;
-    return { line, area, last: { x: xs[xs.length - 1], y: ys[ys.length - 1] }, min, max, y, t0, t1 };
-  }, [points, plotW, plotH, threshold]);
+    return { line, area, xs, ys, pts, last: { x: xs[xs.length - 1], y: ys[ys.length - 1] }, min, max, y, t0, t1 };
+  }, [points, plotW, plotH, threshold, zero]);
+
+  const { x: scrubX, handlers } = useScrub(plotW);
+  let picked: number | null = null;
+  if (geo && scrubX != null) {
+    picked = 0;
+    for (let i = 1; i < geo.xs.length; i++) {
+      if (Math.abs(geo.xs[i] - scrubX) < Math.abs(geo.xs[picked] - scrubX)) picked = i;
+    }
+  }
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width));
 
@@ -139,9 +155,9 @@ export function LineChart({
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={speak(summary)}>
-      <View onLayout={onLayout} style={{ height }}>
+      <View onLayout={onLayout} style={{ height }} {...handlers}>
         {geo ? (
-          <Svg width={width} height={height}>
+          <Svg width={width} height={height} style={{ pointerEvents: 'none' }}>
             <Defs>
               <LinearGradient id="trace" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={stroke} stopOpacity={0.22} />
@@ -190,14 +206,28 @@ export function LineChart({
             ) : (
               <Circle cx={geo.last.x} cy={geo.last.y} r={3} fill={stroke} />
             )}
+            {geo && picked != null ? (
+              <>
+                <Line x1={geo.xs[picked]} x2={geo.xs[picked]} y1={0} y2={plotH} stroke={t.c.text} strokeOpacity={0.5} />
+                <Circle cx={geo.xs[picked]} cy={geo.ys[picked]} r={4} fill={t.c.text} />
+                <SvgText
+                  x={Math.max(56, Math.min(plotW - 56, geo.xs[picked]))}
+                  y={9}
+                  fill={t.c.text}
+                  textAnchor="middle"
+                  {...labelStyle}>
+                  {`${formatTick(geo.pts[picked].t)}  ${format(geo.pts[picked].v)}`}
+                </SvgText>
+              </>
+            ) : null}
             <SvgText x={0} y={height - 4} fill={t.c.textFaint} {...labelStyle}>
-              {formatTime(new Date(geo.t0).toISOString())}
+              {formatTick(geo.t0)}
             </SvgText>
             <SvgText x={plotW / 2} y={height - 4} fill={t.c.textFaint} textAnchor="middle" {...labelStyle}>
-              {formatTime(new Date((geo.t0 + geo.t1) / 2).toISOString())}
+              {formatTick((geo.t0 + geo.t1) / 2)}
             </SvgText>
             <SvgText x={plotW} y={height - 4} fill={t.c.textFaint} textAnchor="end" {...labelStyle}>
-              {live ? 'now' : formatTime(new Date(geo.t1).toISOString())}
+              {live ? 'now' : formatTick(geo.t1)}
             </SvgText>
           </Svg>
         ) : null}
