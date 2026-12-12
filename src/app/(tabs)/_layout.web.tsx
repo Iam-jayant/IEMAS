@@ -40,7 +40,7 @@ export default function TabsLayoutWeb() {
         tabBarBadgeStyle: { backgroundColor: t.c.critical, color: '#fff', fontFamily: font.semibold, fontSize: 10 },
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(LayoutDashboard) }} />
-      <Tabs.Screen name="meters" options={{ title: 'Meters', tabBarIcon: icon(Gauge) }} />
+      <Tabs.Screen name="meters" options={{ title: 'Machines', tabBarIcon: icon(Gauge) }} />
       <Tabs.Screen
         name="alerts"
         options={{

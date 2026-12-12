@@ -26,7 +26,7 @@ export default function TabsLayout() {
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="meters">
-        <NativeTabs.Trigger.Label>Meters</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Machines</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="gauge.with.dots.needle.67percent" md="speed" />
       </NativeTabs.Trigger>
 
