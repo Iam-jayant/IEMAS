@@ -132,6 +132,15 @@ class MeterResponse(MeterRegistration):
     created_at: datetime = Field(..., description="Meter registration timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
 
+    @field_validator('modbus_config', mode='before')
+    @classmethod
+    def default_modbus_config(cls, v):
+        # The column is nullable. One unconfigured meter must not turn the
+        # whole list into a 500.
+        if isinstance(v, dict) and v.get('type') in ('RTU', 'TCP'):
+            return v
+        return {**(v if isinstance(v, dict) else {}), 'type': 'RTU'}
+
     @field_validator('created_at', 'updated_at', mode='after', check_fields=False)
     @classmethod
     def ensure_tz(cls, v: datetime) -> datetime:
