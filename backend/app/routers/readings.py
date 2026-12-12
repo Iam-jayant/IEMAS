@@ -5,9 +5,9 @@ Endpoints for meter reading ingestion and retrieval
 from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks, Header
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, text
 from typing import List, Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import csv
 import io
 
@@ -218,6 +218,55 @@ async def get_readings(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to retrieve meter readings: {str(e)}"
         )
+
+
+@router.get("/history")
+def get_history(
+    start_time: datetime,
+    bucket_minutes: int = 15,
+    meter_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Time-bucketed readings per meter, for charts.
+
+    Phones must not download every raw reading to draw a day or a week, so the
+    averaging happens in the database. `kw_max` keeps the peak inside a bucket.
+    """
+    if not 1 <= bucket_minutes <= 1440:
+        raise HTTPException(status_code=400, detail="bucket_minutes must be between 1 and 1440")
+    if start_time.tzinfo is not None:
+        start_time = start_time.astimezone(timezone.utc).replace(tzinfo=None)
+    start_time = max(start_time, datetime.utcnow() - timedelta(days=8))
+
+    rows = db.execute(text("""
+        SELECT meter_id,
+               date_bin(make_interval(mins => :mins), timestamp, TIMESTAMP '2000-01-01') AS t,
+               avg(active_power) AS kw,
+               max(active_power) AS kw_max,
+               avg(abs(power_factor)) AS pf,
+               avg(voltage_ll_avg) AS voltage,
+               avg(current_avg) AS current
+        FROM meter_readings
+        WHERE timestamp >= :start
+          AND (CAST(:meter AS VARCHAR) IS NULL OR meter_id = :meter)
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+    """), {"mins": bucket_minutes, "start": start_time, "meter": meter_id}).mappings()
+
+    return [
+        {
+            "meter_id": r["meter_id"],
+            "t": r["t"].isoformat() + "Z",
+            "kw": round(float(r["kw"]), 3),
+            "kw_max": round(float(r["kw_max"]), 3),
+            "pf": round(float(r["pf"]), 3),
+            "voltage": round(float(r["voltage"]), 1),
+            "current": round(float(r["current"]), 2),
+        }
+        for r in rows
+    ]
 
 
 @router.get("/latest",
