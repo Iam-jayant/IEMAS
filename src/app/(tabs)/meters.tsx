@@ -2,73 +2,81 @@ import { FlashList } from '@shopify/flash-list';
 import { useMemo, useState } from 'react';
 import { RefreshControl, View } from 'react-native';
 
-import { MeterRow } from '@/features/components';
-import { useLatestReadings, useMeters } from '@/data/hooks';
+import { useAlerts, useLatestReadings, useMeters, useThresholds } from '@/data/hooks';
+import { stateOf, type MachineState } from '@/domain/history';
 import { connectivityOf } from '@/domain/rules';
+import { Chips } from '@/features/home-filters';
+import { MeterCard } from '@/features/meter-card';
+import { formatPower } from '@/lib/format';
 import { useNow } from '@/lib/use-now';
 import { Icon } from '@/ui/icon';
 import { Search } from '@/ui/icons';
-import { GroupItem, Segmented, TextField } from '@/ui/primitives';
+import { Segmented, TextField } from '@/ui/primitives';
 import { Screen } from '@/ui/screen';
 import { EmptyState, ErrorState, SkeletonList } from '@/ui/states';
 import { space, useTheme } from '@/ui/theme';
 
-type Filter = 'all' | 'online' | 'offline';
+type Filter = 'all' | MachineState;
+type Sort = 'load' | 'name' | 'alerts';
 
 export default function MetersScreen() {
   const t = useTheme();
   const meters = useMeters();
   const latest = useLatestReadings();
+  const alerts = useAlerts({ activeOnly: true });
   const now = useNow();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [sort, setSort] = useState<Sort>('load');
   const [refreshing, setRefreshing] = useState(false);
 
-  const byMeter = useMemo(() => new Map(latest.data?.map((r) => [r.meter_id, r]) ?? []), [latest.data]);
+  const ids = useMemo(() => meters.data?.map((m) => m.meter_id) ?? [], [meters.data]);
+  const limits = useThresholds(ids);
 
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (
-      (meters.data ?? [])
-        .filter((m) => {
-          if (q && !`${m.name} ${m.meter_id} ${m.location ?? ''}`.toLowerCase().includes(q)) return false;
-          if (filter === 'all') return true;
-          const online = connectivityOf(byMeter.get(m.meter_id)?.timestamp, now) === 'online';
-          return filter === 'online' ? online : !online;
-        })
-        // Offline first: the thing an operator needs to act on goes on top.
-        .sort((a, b) => {
-          const ao = connectivityOf(byMeter.get(a.meter_id)?.timestamp, now) === 'online' ? 1 : 0;
-          const bo = connectivityOf(byMeter.get(b.meter_id)?.timestamp, now) === 'online' ? 1 : 0;
-          return ao - bo || a.name.localeCompare(b.name);
-        })
-    );
-  }, [meters.data, byMeter, query, filter, now]);
+  const all = (meters.data ?? []).map((meter) => {
+    const reading = latest.data?.find((r) => r.meter_id === meter.meter_id);
+    const online = connectivityOf(reading?.timestamp, now) === 'online';
+    const limit = limits.get(meter.meter_id) ?? null;
+    const state: MachineState | 'silent' = !online
+      ? 'silent'
+      : stateOf(reading!.active_power, limit ?? reading!.active_power * 1.3);
+    const open = (alerts.data ?? []).filter((a) => a.meter_id === meter.meter_id && !a.acknowledged).length;
+    return { meter, reading, limit, state, open, kw: online ? reading!.active_power : 0 };
+  });
+
+  const q = query.trim().toLowerCase();
+  const rows = all
+    .filter((r) => !q || `${r.meter.name} ${r.meter.meter_id} ${r.meter.location ?? ''}`.toLowerCase().includes(q))
+    // A silent meter is grouped with "off": neither is doing work.
+    .filter((r) => filter === 'all' || r.state === filter || (filter === 'off' && r.state === 'silent'))
+    .sort((a, b) => {
+      if (sort === 'name') return a.meter.name.localeCompare(b.meter.name);
+      if (sort === 'alerts') return b.open - a.open || b.kw - a.kw;
+      return b.kw - a.kw;
+    });
 
   const refresh = async () => {
     setRefreshing(true);
     try {
-      await Promise.all([meters.refetch(), latest.refetch()]);
+      await Promise.all([meters.refetch(), latest.refetch(), alerts.refetch()]);
     } finally {
       setRefreshing(false);
     }
   };
 
-  const count = meters.data?.length ?? 0;
-  const onlineCount = (meters.data ?? []).filter(
-    (m) => connectivityOf(byMeter.get(m.meter_id)?.timestamp, now) === 'online',
-  ).length;
+  const total = all.reduce((s, r) => s + r.kw, 0);
+  const count = (f: MachineState) => all.filter((r) => r.state === f || (f === 'off' && r.state === 'silent')).length;
 
   return (
     <Screen
-      title="Meters"
-      subtitle={count ? `${count} registered · ${onlineCount} reporting` : undefined}
+      title="Machines"
+      subtitle={all.length ? `Drawing ${formatPower(total)} across ${all.length} meters` : undefined}
       scroll={false}
-      contentStyle={{ paddingBottom: 0 }}>
+      contentStyle={{ paddingBottom: 0, gap: space.md }}>
       <View style={{ gap: space.md }}>
         <TextField
           left={<Icon as={Search} tone="faint" />}
-          placeholder="Search meters"
+          placeholder="Search"
           value={query}
           onChangeText={setQuery}
           autoCorrect={false}
@@ -76,13 +84,24 @@ export default function MetersScreen() {
           returnKeyType="search"
         />
         <Segmented
-          accessibilityLabel="Filter meters by status"
+          accessibilityLabel="Filter machines by state"
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: 'All' },
-            { value: 'online', label: 'Online' },
-            { value: 'offline', label: 'Offline' },
+            { value: 'all', label: `All ${all.length}` },
+            { value: 'running', label: `Working ${count('running')}` },
+            { value: 'idle', label: `Idle ${count('idle')}` },
+            { value: 'off', label: `Off ${count('off')}` },
+          ]}
+        />
+        <Chips
+          label="Sort by"
+          value={sort}
+          onChange={(v) => setSort(v as Sort)}
+          options={[
+            { value: 'load', label: 'Highest load' },
+            { value: 'alerts', label: 'Most alerts' },
+            { value: 'name', label: 'Name' },
           ]}
         />
       </View>
@@ -94,17 +113,31 @@ export default function MetersScreen() {
       ) : (
         <FlashList
           data={rows}
-          keyExtractor={(m) => m.meter_id}
+          numColumns={2}
+          keyExtractor={(r) => r.meter.meter_id}
           renderItem={({ item, index }) => (
-            <GroupItem index={index} count={rows.length}>
-              <MeterRow meter={item} reading={byMeter.get(item.meter_id)} now={now} />
-            </GroupItem>
+            <View
+              style={{
+                flex: 1,
+                paddingBottom: space.md,
+                paddingLeft: index % 2 ? space.md / 2 : 0,
+                paddingRight: index % 2 ? 0 : space.md / 2,
+              }}>
+              <MeterCard
+                meter={item.meter}
+                reading={item.reading}
+                state={item.state}
+                limit={item.limit}
+                alerts={item.open}
+                now={now}
+              />
+            </View>
           )}
           contentContainerStyle={{ paddingBottom: space.xxxl * 2 }}
           keyboardDismissMode="on-drag"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.c.textFaint} />}
           ListEmptyComponent={
-            count === 0 ? (
+            all.length === 0 ? (
               <EmptyState title="No meters registered" body="Meters appear after their first reading" />
             ) : (
               <EmptyState
