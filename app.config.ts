@@ -24,14 +24,16 @@ const variant = {
 
 const BUNDLE_ID = `com.iamjayant.lem${variant.suffix}`;
 
-/** Set after `eas init`; needed for push tokens and EAS Update. */
-const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID;
+/** The Expo project this app builds under (an identifier, not a secret). */
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? '2c8b78ea-0cdb-45dd-945f-359dc7b14cb9';
+/** Over-the-air updates need expo-updates, so they are opt-in. */
+const OTA_UPDATES = process.env.EAS_UPDATES === '1';
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: variant.name,
   slug: 'lemken-energy-monitor',
-  owner: process.env.EAS_OWNER,
+  owner: process.env.EAS_OWNER ?? 'iam-jayant',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -40,7 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // Runtime version = app version: an OTA update only reaches binaries with the
   // same native layer. Bump `version` whenever native dependencies change.
   runtimeVersion: { policy: 'appVersion' },
-  updates: EAS_PROJECT_ID ? { url: `https://u.expo.dev/${EAS_PROJECT_ID}`, fallbackToCacheTimeout: 0 } : undefined,
+  updates: OTA_UPDATES ? { url: `https://u.expo.dev/${EAS_PROJECT_ID}`, fallbackToCacheTimeout: 0 } : undefined,
   ios: {
     bundleIdentifier: BUNDLE_ID,
     supportsTablet: true,
