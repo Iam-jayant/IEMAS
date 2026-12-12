@@ -26,9 +26,16 @@ export default function TabsLayoutWeb() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        animation: 'shift',
         tabBarActiveTintColor: t.c.accentInk,
         tabBarInactiveTintColor: t.c.textFaint,
-        tabBarStyle: { backgroundColor: t.c.bg, borderTopColor: t.c.border, borderTopWidth: hairline },
+        tabBarStyle: {
+          backgroundColor: t.c.bg,
+          borderTopColor: t.c.border,
+          borderTopWidth: hairline,
+          minHeight: 62,
+          paddingTop: 6,
+        },
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
         tabBarBadgeStyle: { backgroundColor: t.c.critical, color: '#fff', fontFamily: font.semibold, fontSize: 10 },
       }}>

@@ -18,7 +18,7 @@ import { SpaceGrotesk_400Regular } from '@expo-google-fonts/space-grotesk/400Reg
 import { SpaceGrotesk_500Medium } from '@expo-google-fonts/space-grotesk/500Medium';
 import { useIsRestoring, useQueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useRootNavigationState } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider, router, useRootNavigationState } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -41,6 +41,7 @@ import { configureForegroundHandling, pushUnsupportedReason } from '@/notificati
 import { usePushNotifications } from '@/notifications/use-push-notifications';
 import { RealtimeProvider } from '@/realtime/realtime-provider';
 import { hydratePreferences, setPreferences, usePreferences, usePreferencesHydrated } from '@/state/preferences';
+import { AppStack as Stack } from '@/ui/app-stack';
 import { BootScreen } from '@/ui/boot-screen';
 import { ErrorBoundary } from '@/ui/error-boundary';
 import { font, useTheme } from '@/ui/theme';
