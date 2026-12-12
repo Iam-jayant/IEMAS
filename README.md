@@ -7,33 +7,39 @@ energy-monitoring backend (FastAPI + Supabase).
 
 Built with **Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router · TanStack Query · Supabase**.
 
+**[Open the live demo](https://lemken-energy-monitor.onrender.com)** and tap **Explore the demo plant**. No account needed. On a phone, use *Add to Home Screen* to run it full screen.
+
+The meter readings are simulated; no real plant data is used.
+
+| Sign in | Home | Machines | Alerts |
+| --- | --- | --- | --- |
+| ![Sign-in screen with a 24-hour shift dial](docs/screenshots/sign-in.jpg) | ![Home screen with date strip, machine filter and energy cost](docs/screenshots/home.jpg) | ![Machines shown as load gauges](docs/screenshots/machines.jpg) | ![Alerts grouped by severity](docs/screenshots/alerts.jpg) |
+
 ## Quick start
 
 ```bash
 npm ci
-npm start           # scan the QR code with Expo Go (Android/iOS), or press w for web
+npx expo start --go   # scan the QR code with Expo Go, or press w for web
 ```
 
-Tap **Explore with demo data**. The demo runs an on-device plant simulator, so
-it needs no backend, account or network.
+The demo plant runs on the device, so it needs no backend, account or network.
 
 To use the live backend: copy `.env.example` to `.env.local`, set
-`EXPO_PUBLIC_DATA_SOURCE=live` (and Supabase keys for sign-in), restart Metro.
+`EXPO_PUBLIC_DATA_SOURCE=live` (and Supabase keys for sign-in), then restart Metro.
 
 ## What it does
 
-| Screen       | Highlights                                                                                                                                                                 |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Overview     | Plant load now, meters online, average PF, alerts needing attention, top consumers                                                                                         |
-| Meters       | Search, online/offline filter, offline meters first                                                                                                                        |
-| Meter detail | Power / PF / voltage / current charts (1h–7d) with threshold lines, phase balance, energy used, device health, editable thresholds, CSV export                             |
-| Alerts       | Triage-sorted open list, history, acknowledge / dismiss (optimistic, with rollback)                                                                                        |
-| Assistant    | Natural-language questions about the plant                                                                                                                                 |
-| Settings     | Account, notifications (types, critical only, quiet hours), accessibility (text size, high contrast, reduce motion, spoken units), privacy and data, help, about, licenses |
-| First run    | Boot screen, onboarding, sign in, password reset, notification primer, What’s new after updates                                                                            |
+| Screen | Highlights |
+| --- | --- |
+| Home | Seven-day date picker, machine filter, estimated energy cost and idle waste, load curve against the day before, energy by hour and by shift, a working / idle / off timeline per machine |
+| Machines | Load gauge per machine, search, state filters, sorting |
+| Machine detail | Power, power factor, voltage and current traces (1h to 7d) with limit lines, idle time, energy per hour or day, phase balance, editable thresholds, CSV export |
+| Alerts | Grouped by severity, distance past the limit, acknowledge with rollback, history |
+| Assistant | Questions about the plant in plain language |
+| Settings | Account, tariff, notifications, accessibility, privacy, help |
 
-Cross-cutting: realtime WebSocket updates, push notifications when the app is
-closed, offline-first cache, light/dark, accessibility labels throughout.
+Cross-cutting: live updates over WebSocket, offline cache, light and dark, screen-reader labels.
+Push notifications need a development or release build; they do not work on the web or in Expo Go.
 
 ## Engineering
 
