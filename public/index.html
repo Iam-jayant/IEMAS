@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>%WEB_TITLE%</title>
+
+    <!-- Install to home screen: opens full-screen, without browser bars. -->
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#161618" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="LEM" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+
+    <style id="expo-reset">
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        height: 100dvh;
+        flex: 1;
+      }
+    </style>
+    <style id="app-shell">
+      /* Behave like an app, not a document. */
+      html,
+      body {
+        margin: 0;
+        background: #161618;
+        overscroll-behavior: none;
+        -webkit-tap-highlight-color: transparent;
+        -webkit-text-size-adjust: 100%;
+        touch-action: manipulation;
+      }
+      [role='button'],
+      [role='tab'],
+      [role='link'] {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+      }
+      input:-webkit-autofill {
+        -webkit-text-fill-color: #f1f5f9;
+        transition: background-color 9999s;
+      }
+      /* On a wide screen, keep the phone layout centred. */
+      @media (min-width: 720px) {
+        #root {
+          max-width: 560px;
+          margin: 0 auto;
+          border-left: 1px solid rgba(255, 255, 255, 0.08);
+          border-right: 1px solid rgba(255, 255, 255, 0.08);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>
