@@ -15,6 +15,7 @@ import {
 } from '@/domain/models';
 import { alertTitle, connectivityOf, summarizeFleet } from '@/domain/rules';
 import { sleep } from '@/lib/backoff';
+import { bucketReadings } from '@/domain/history';
 import { AppError } from '@/lib/errors';
 import { formatPf, formatPower } from '@/lib/format';
 
@@ -145,6 +146,13 @@ export function createDemoDataSource(opts: DemoOptions = {}): DataSource {
       }, signal),
 
     latestReadings: (signal) => io(() => PROFILES.map((_, i) => readingAt(i, lastReportAt(i, Date.now()))), signal),
+
+    history: ({ meterId, from, bucketMinutes }, signal) =>
+      io(() => {
+        const ids = meterId ? [meterId] : PROFILES.map((p) => p.meter.meter_id);
+        const rows = ids.flatMap((id) => readingsBetween(indexOf(id), from.getTime(), Date.now(), 2000));
+        return bucketReadings(rows, bucketMinutes * 60_000);
+      }, signal),
 
     readings: ({ meterId, from, to, limit = 2000 }, signal) =>
       io(() => readingsBetween(indexOf(meterId), from.getTime(), (to ?? new Date()).getTime(), limit), signal),

@@ -9,10 +9,9 @@ import {
   useQueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { useMemo } from 'react';
 
 import type { Alert, ThresholdInput, TimeRange } from '@/domain/models';
-import { rangeStart, sumSeries } from '@/domain/rules';
+import { rangeStart } from '@/domain/rules';
 import { userMessage } from '@/lib/errors';
 import { showToast } from '@/state/toasts';
 
@@ -86,35 +85,29 @@ export function useReadings(meterId: string, range: TimeRange) {
 }
 
 /**
- * Plant-wide active power over a range, summed from every meter. Shares the
- * per-meter readings cache with the meter detail screen, so opening a meter
- * after the Overview costs no extra request.
+ * Bucketed history since `from`. `from` should be stable for a while (start of
+ * day, or rounded to the bucket) or every render would be a new request.
  */
-export function useFleetLoad(meterIds: string[], range: TimeRange = '24h') {
+export function useHistory(from: number, bucketMinutes: number, meterId?: string) {
+  const ds = useDataSource();
+  return useQuery({
+    queryKey: qk.history(ds.kind, meterId ?? '*', `${from}/${bucketMinutes}`),
+    queryFn: ({ signal }) => ds.history({ meterId, from: new Date(from), bucketMinutes }, signal),
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useThresholds(meterIds: string[]) {
   const ds = useDataSource();
   const results = useQueries({
-    queries: meterIds.map((meterId) => ({
-      queryKey: qk.readings(ds.kind, meterId, range),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        ds.readings({ meterId, from: rangeStart(range), limit: RANGE_LIMIT[range] }, signal),
-      staleTime: range === '7d' ? 5 * 60_000 : 30_000,
+    queries: meterIds.map((id) => ({
+      queryKey: qk.threshold(ds.kind, id),
+      queryFn: ({ signal }: { signal: AbortSignal }) => ds.getThreshold(id, signal),
+      staleTime: 5 * 60_000,
     })),
   });
-  const dataKey = results.map((r) => r.dataUpdatedAt).join(',');
-  const series = useMemo(
-    () =>
-      sumSeries(
-        results.map((r) => (r.data ?? []).map((x) => ({ t: new Date(x.timestamp).getTime(), v: x.active_power }))),
-        range === '7d' ? 60 * 60_000 : range === '24h' ? 10 * 60_000 : 60_000,
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dataKey changes exactly when any series does
-    [dataKey, range],
-  );
-  return {
-    series,
-    isPending: results.some((r) => r.isPending),
-    isError: results.length > 0 && results.every((r) => r.isError),
-  };
+  return new Map(meterIds.map((id, i) => [id, results[i]?.data?.high_power_threshold ?? null]));
 }
 
 export function useAlerts(filter: { meterId?: string; activeOnly?: boolean } = {}) {

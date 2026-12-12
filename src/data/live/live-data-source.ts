@@ -8,6 +8,7 @@ import {
   AlertSchema,
   AssistantAnswerSchema,
   HealthSchema,
+  IsoDate,
   MeterSchema,
   MeterStatusSchema,
   ReadingSchema,
@@ -19,6 +20,16 @@ import type { HttpClient } from '@/lib/http';
 
 import type { DataSource } from '../types';
 import { createWebSocketRealtime } from './websocket-realtime';
+
+const HistoryRow = z.object({
+  meter_id: z.string(),
+  t: IsoDate,
+  kw: z.number(),
+  kw_max: z.number(),
+  pf: z.number(),
+  voltage: z.number(),
+  current: z.number(),
+});
 
 /** POST/PUT endpoints return `{ status, message, data }`. */
 const Envelope = z.object({ status: z.string(), message: z.string().nullish(), data: z.unknown() });
@@ -59,6 +70,20 @@ export function createLiveDataSource(
       });
       // Backend returns newest first; charts want oldest first.
       return rows.slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+    },
+
+    async history({ meterId, from, bucketMinutes }, signal) {
+      const rows = await http.request('/api/readings/history', {
+        schema: z.array(HistoryRow),
+        signal,
+        query: { meter_id: meterId, start_time: from.toISOString(), bucket_minutes: bucketMinutes },
+      });
+      return rows.map(({ meter_id, t, kw_max, ...rest }) => ({
+        meterId: meter_id,
+        t: new Date(t).getTime(),
+        kwMax: kw_max,
+        ...rest,
+      }));
     },
 
     listAlerts: ({ meterId, activeOnly, limit = 100 }, signal) =>

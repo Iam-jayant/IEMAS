@@ -8,6 +8,7 @@
  *
  * See docs/adr/0003-data-source-abstraction.md.
  */
+import type { HistoryPoint } from '@/domain/history';
 import type {
   Alert,
   AssistantAnswer,
@@ -28,6 +29,12 @@ export interface ReadingsQuery {
   to?: Date;
   /** Backend caps at 10,000. */
   limit?: number;
+}
+
+export interface HistoryQuery {
+  meterId?: string;
+  from: Date;
+  bucketMinutes: number;
 }
 
 export interface AlertsQuery {
@@ -60,6 +67,8 @@ export interface DataSource {
   latestReadings(signal?: AbortSignal): Promise<Reading[]>;
   /** Returned in ascending time order, ready to chart. */
   readings(query: ReadingsQuery, signal?: AbortSignal): Promise<Reading[]>;
+  /** Averaged per meter and time bucket, oldest first. For charts. */
+  history(query: HistoryQuery, signal?: AbortSignal): Promise<HistoryPoint[]>;
   /** Returned newest first. */
   listAlerts(query: AlertsQuery, signal?: AbortSignal): Promise<Alert[]>;
   acknowledgeAlert(alertId: number): Promise<void>;

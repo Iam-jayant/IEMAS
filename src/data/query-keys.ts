@@ -15,6 +15,7 @@ export const qk = {
   meterStatus: (s: DataSourceKind, id: string) => [s, 'meters', id, 'status'] as const,
   latest: (s: DataSourceKind) => [s, 'readings', 'latest'] as const,
   readings: (s: DataSourceKind, id: string, range: TimeRange) => [s, 'readings', id, range] as const,
+  history: (s: DataSourceKind, id: string, range: string) => [s, 'history', id, range] as const,
   alerts: (s: DataSourceKind) => [s, 'alerts'] as const,
   alertList: (s: DataSourceKind, filter: { meterId?: string; activeOnly?: boolean }) =>
     [s, 'alerts', 'list', filter.meterId ?? '*', filter.activeOnly ? 'open' : 'all'] as const,
