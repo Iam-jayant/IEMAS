@@ -21,8 +21,8 @@ export default function TabsLayout() {
       iconColor={{ default: t.c.textFaint, selected: t.c.accentInk }}
       labelStyle={{ default: { color: t.c.textFaint }, selected: { color: t.c.text } }}>
       <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Overview</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="chart.xyaxis.line" md="show_chart" />
+        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="meters">
@@ -40,7 +40,7 @@ export default function TabsLayout() {
 
       <NativeTabs.Trigger name="assistant">
         <NativeTabs.Trigger.Label>Assistant</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf={{ default: 'bubble.left', selected: 'bubble.left.fill' }} md="chat" />
+        <NativeTabs.Trigger.Icon sf="sparkles" md="auto_awesome" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="settings">

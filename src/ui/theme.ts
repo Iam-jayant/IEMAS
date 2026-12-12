@@ -41,14 +41,14 @@ export interface ThemeColors {
 }
 
 const dark: ThemeColors = {
-  bg: '#161618',
-  surface: '#1C1C1F', // rgba(255,255,255,.04) over bg, made opaque for native
-  surfaceRaised: '#222226',
-  surfacePressed: '#28282C',
-  border: 'rgba(255,255,255,0.08)',
-  text: '#F1F5F9',
-  textMuted: '#94A3B8',
-  textFaint: '#64748B',
+  bg: '#000000', // iOS system grouped background
+  surface: '#1C1C1E',
+  surfaceRaised: '#2C2C2E',
+  surfacePressed: '#3A3A3C',
+  border: 'rgba(84,84,88,0.55)',
+  text: '#FFFFFF',
+  textMuted: '#C7C7CC',
+  textFaint: '#8E8E93',
   accent: '#34D399',
   accentText: '#052E22',
   accentInk: '#34D399',
@@ -65,14 +65,14 @@ const dark: ThemeColors = {
 };
 
 const light: ThemeColors = {
-  bg: '#F8FAFC',
+  bg: '#F2F2F7',
   surface: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
-  surfacePressed: '#F1F5F9',
-  border: 'rgba(15,23,42,0.10)',
-  text: '#0F172A',
-  textMuted: '#334155',
-  textFaint: '#64748B',
+  surfacePressed: '#E5E5EA',
+  border: 'rgba(60,60,67,0.18)',
+  text: '#000000',
+  textMuted: '#3C3C43',
+  textFaint: '#6C6C70',
   accent: '#0F766E', // teal-700: 5.4:1 with white text
   accentText: '#FFFFFF',
   accentInk: '#0D9488',
@@ -89,7 +89,7 @@ const light: ThemeColors = {
 };
 
 export const space = { xxs: 2, xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;
-export const radius = { sm: 8, md: 10, lg: 14, xl: 18, pill: 999 } as const;
+export const radius = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
 
 /**
  * Font families are loaded per weight (Android cannot synthesise weights for
@@ -108,7 +108,7 @@ export const font = {
 export const type = {
   hero: { fontFamily: font.display, fontSize: 52, lineHeight: 56, letterSpacing: -1.5 },
   display: { fontFamily: font.display, fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
-  title: { fontFamily: font.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5 },
+  title: { fontFamily: font.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -0.8 },
   heading: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22 },
   body: { fontFamily: font.body, fontSize: 15, lineHeight: 22 },
   label: { fontFamily: font.medium, fontSize: 14, lineHeight: 20 },
@@ -140,7 +140,7 @@ const darkHigh: ThemeColors = {
   textFaint: '#A3B1C2',
   border: 'rgba(255,255,255,0.20)',
   chartGrid: 'rgba(255,255,255,0.14)',
-  surface: '#1F1F23',
+  surface: '#242426',
 };
 const lightHigh: ThemeColors = {
   ...light,

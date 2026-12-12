@@ -6,9 +6,10 @@
  * Every interactive element meets the 44pt hit target and has a role + label.
  */
 import * as Haptics from 'expo-haptics';
-import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -407,6 +408,7 @@ export function TextField({
   );
 }
 
+/** iOS segmented control: one thumb that slides to the selection. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -422,11 +424,36 @@ export function Segmented<T extends string>({
 }) {
   const t = useTheme();
   const scale = useTextScale();
+  const reduced = useReducedMotion();
+  const index = Math.max(
+    0,
+    options.findIndex((o) => o.value === value),
+  );
+  const [width, setWidth] = useState(0);
+  const [slide] = useState(() => new Animated.Value(index));
+  useEffect(() => {
+    Animated.timing(slide, { toValue: index, duration: reduced ? 0 : 220, useNativeDriver: false }).start();
+  }, [index, reduced, slide]);
+  const segment = width ? (width - 4) / options.length : 0;
+
   return (
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.segmented, { backgroundColor: t.c.surface, borderColor: t.c.border }]}>
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={[styles.segmented, { backgroundColor: t.c.surface }]}>
+      {segment ? (
+        <Animated.View
+          style={[
+            styles.thumb,
+            {
+              width: segment,
+              backgroundColor: t.c.surfacePressed,
+              transform: [{ translateX: Animated.multiply(slide, segment) }],
+            },
+          ]}
+        />
+      ) : null}
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -441,12 +468,9 @@ export function Segmented<T extends string>({
                 onChange(o.value);
               }
             }}
-            style={[
-              styles.segment,
-              compact && styles.segmentCompact,
-              selected && { backgroundColor: t.c.surfaceRaised, borderColor: t.c.border, borderWidth: hairline },
-            ]}>
+            style={[styles.segment, compact && styles.segmentCompact]}>
             <Text
+              numberOfLines={1}
               style={[
                 scaled(compact ? type.mono : type.label, scale),
                 { color: selected ? t.c.text : t.c.textFaint },
@@ -554,7 +578,7 @@ const styles = StyleSheet.create({
     minHeight: 24,
   },
   sectionFooter: { paddingHorizontal: space.xs },
-  group: { borderRadius: radius.lg, borderWidth: hairline, overflow: 'hidden' },
+  group: { borderRadius: radius.lg, overflow: 'hidden' },
   divider: { height: hairline, marginLeft: space.lg },
   row: {
     flexDirection: 'row',
@@ -577,7 +601,8 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, minHeight: 46 },
   webInput: { outlineStyle: 'none' } as never,
-  segmented: { flexDirection: 'row', borderRadius: radius.md, borderWidth: hairline, padding: space.xxs + 1 },
+  segmented: { flexDirection: 'row', borderRadius: radius.md, padding: 2 },
+  thumb: { position: 'absolute', top: 2, bottom: 2, left: 2, borderRadius: radius.md - 2 },
   segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm },
   segmentCompact: { minHeight: 32 },
   flexRow: { flexDirection: 'row', alignItems: 'center' },

@@ -1,4 +1,4 @@
-import { Bell, Gauge, LayoutDashboard, MessageSquare, Settings } from '@/ui/icons';
+import { Bell, Gauge, LayoutDashboard, Settings, Sparkles } from '@/ui/icons';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { useAlerts } from '@/data/hooks';
@@ -7,7 +7,7 @@ import { font, hairline, useTheme } from '@/ui/theme';
 
 function icon(Glyph: LucideIcon) {
   function TabIcon({ color }: { color: unknown }) {
-    return <Glyph size={20} color={String(color)} strokeWidth={1.5} />;
+    return <Glyph size={23} color={String(color)} strokeWidth={1.5} />;
   }
   return TabIcon;
 }
@@ -33,13 +33,13 @@ export default function TabsLayoutWeb() {
           backgroundColor: t.c.bg,
           borderTopColor: t.c.border,
           borderTopWidth: hairline,
-          minHeight: 62,
-          paddingTop: 6,
+          minHeight: 64,
+          paddingTop: 7,
         },
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
         tabBarBadgeStyle: { backgroundColor: t.c.critical, color: '#fff', fontFamily: font.semibold, fontSize: 10 },
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Overview', tabBarIcon: icon(LayoutDashboard) }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon(LayoutDashboard) }} />
       <Tabs.Screen name="meters" options={{ title: 'Meters', tabBarIcon: icon(Gauge) }} />
       <Tabs.Screen
         name="alerts"
@@ -49,7 +49,7 @@ export default function TabsLayoutWeb() {
           tabBarBadge: unacknowledged ? Math.min(unacknowledged, 99) : undefined,
         }}
       />
-      <Tabs.Screen name="assistant" options={{ title: 'Assistant', tabBarIcon: icon(MessageSquare) }} />
+      <Tabs.Screen name="assistant" options={{ title: 'Assistant', tabBarIcon: icon(Sparkles) }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(Settings) }} />
     </Tabs>
   );

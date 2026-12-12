@@ -54,3 +54,8 @@ export { default as Zap } from 'lucide-react-native/icons/zap';
 export { default as Eye } from 'lucide-react-native/icons/eye';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
 export { default as Lock } from 'lucide-react-native/icons/lock';
+export { default as ChevronLeft } from 'lucide-react-native/icons/chevron-left';
+export { default as OctagonAlert } from 'lucide-react-native/icons/octagon-alert';
+export { default as Sparkles } from 'lucide-react-native/icons/sparkles';
+export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-alert';
+export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
