@@ -2,9 +2,11 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { useAlerts, useLatestReadings, useMeter, useReadings, useSaveThreshold, useThreshold } from '@/data/hooks';
-import { ThresholdInputSchema, TIME_RANGES, type Reading, type TimeRange } from '@/domain/models';
-import { connectivityOf, energyInWindowKwh, phaseImbalancePct } from '@/domain/rules';
+import { useAlerts, useHistory, useLatestReadings, useMeter, useSaveThreshold, useThreshold } from '@/data/hooks';
+import { useDataSource } from '@/data/data-source-provider';
+import { DAY, HOUR, referenceKw, startOfDay, stateOf, stateTotals, type HistoryPoint } from '@/domain/history';
+import { ThresholdInputSchema, TIME_RANGES, TIME_RANGE_MS, type TimeRange } from '@/domain/models';
+import { connectivityOf, phaseImbalancePct, rangeStart } from '@/domain/rules';
 import { AlertRow, PhaseTable, StatStrip } from '@/features/components';
 import { shareReadingsCsv } from '@/features/export';
 import { toAppError, userMessage } from '@/lib/errors';
@@ -20,6 +22,8 @@ import {
 } from '@/lib/format';
 import { useNow } from '@/lib/use-now';
 import { showToast } from '@/state/toasts';
+import { EnergyBars, type EnergyBar } from '@/ui/charts/energy-bars';
+import { StateStrip } from '@/ui/charts/state-strip';
 import { Icon } from '@/ui/icon';
 import { Download } from '@/ui/icons';
 import { LineChart } from '@/ui/line-chart';
@@ -49,18 +53,58 @@ const METRICS: { value: Metric; label: string }[] = [
   { value: 'current', label: 'Current' },
 ];
 
-const metricValue: Record<Metric, (r: Reading) => number> = {
-  power: (r) => r.active_power,
-  pf: (r) => Math.abs(r.power_factor),
-  voltage: (r) => r.voltage_ll_avg,
-  current: (r) => r.current_avg,
+const metricValue: Record<Metric, (p: HistoryPoint) => number> = {
+  power: (p) => p.kw,
+  pf: (p) => p.pf,
+  voltage: (p) => p.voltage,
+  current: (p) => p.current,
 };
+/** Minutes per point: a readable number of points for each range. */
+const BUCKET_MIN: Record<TimeRange, number> = { '1h': 1, '6h': 5, '24h': 15, '7d': 120 };
 const metricFormat: Record<Metric, (v: number) => string> = {
   power: formatPower,
   pf: formatPf,
   voltage: (v) => formatNumber(v, 0, 'V'),
   current: (v) => formatNumber(v, 1, 'A'),
 };
+
+const weekday = (ms: number) => new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+
+function formatHours(h: number): string {
+  const min = Math.round(h * 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} m`;
+}
+
+/** Group buckets into hours (days for a week) and split working from idle. */
+function energyBars(
+  points: HistoryPoint[],
+  range: TimeRange,
+  reference: number,
+  bucketMs: number,
+  now: number,
+): EnergyBar[] {
+  if (range === '1h') return [];
+  const bars = new Map<number, EnergyBar>();
+  for (const p of points) {
+    const d = new Date(p.t);
+    if (range === '7d') d.setHours(0, 0, 0, 0);
+    else d.setMinutes(0, 0, 0);
+    const key = d.getTime();
+    const bar = bars.get(key) ?? {
+      key,
+      label: range === '7d' ? weekday(key) : `${String(d.getHours()).padStart(2, '0')}:00`,
+      working: 0,
+      idle: 0,
+    };
+    const kwh = p.kw * (Math.max(0, Math.min(bucketMs, now - p.t)) / HOUR);
+    if (stateOf(p.kw, reference) === 'running') bar.working += kwh;
+    else bar.idle += kwh;
+    bars.set(key, bar);
+  }
+  const list = [...bars.values()].sort((a, b) => a.key - b.key);
+  // The first day of a week is cut off by the range, so leave it out.
+  return range === '7d' ? list.filter((b) => b.key >= now - 7 * DAY) : list;
+}
 
 function splitUnit(s: string): [string, string] {
   const i = s.lastIndexOf(' ');
@@ -77,19 +121,34 @@ export default function MeterDetailScreen() {
 
   const meter = useMeter(meterId);
   const latest = useLatestReadings();
-  const readings = useReadings(meterId, range);
+  const ds = useDataSource();
+  const bucketMs = BUCKET_MIN[range] * 60_000;
+  // Rounded to the bucket so the request is stable between renders.
+  const from = Math.floor((now - TIME_RANGE_MS[range]) / bucketMs) * bucketMs;
+  const history = useHistory(from, BUCKET_MIN[range], meterId);
+  const dayStart = startOfDay(now);
+  const today = useHistory(dayStart, 15, meterId);
   const threshold = useThreshold(meterId);
   const alerts = useAlerts({ meterId, activeOnly: true });
 
-  const reading = latest.data?.find((r) => r.meter_id === meterId) ?? readings.data?.[readings.data.length - 1];
+  const reading = latest.data?.find((r) => r.meter_id === meterId);
   const conn = connectivityOf(reading?.timestamp, now);
   const live = conn === 'online';
 
   const points = useMemo(
-    () => (readings.data ?? []).map((r) => ({ t: new Date(r.timestamp).getTime(), v: metricValue[metric](r) })),
-    [readings.data, metric],
+    () => (history.data ?? []).map((p) => ({ t: p.t, v: metricValue[metric](p) })),
+    [history.data, metric],
   );
-  const energy = useMemo(() => energyInWindowKwh(readings.data ?? []), [readings.data]);
+  const reference = referenceKw(today.data ?? [], threshold.data?.high_power_threshold);
+  const totals = useMemo(
+    () => stateTotals(history.data ?? [], reference, bucketMs, now),
+    [history.data, reference, bucketMs, now],
+  );
+  const bars = useMemo(
+    () => energyBars(history.data ?? [], range, reference, bucketMs, now),
+    [history.data, range, reference, bucketMs, now],
+  );
+  const energy = totals.kwh.running + totals.kwh.idle + totals.kwh.off;
   const chartThreshold =
     metric === 'power'
       ? threshold.data?.high_power_threshold
@@ -101,7 +160,9 @@ export default function MeterDetailScreen() {
     if (exporting) return;
     setExporting(true);
     try {
-      await shareReadingsCsv(meterId, range, readings.data ?? []);
+      // Raw rows are only downloaded when someone asks for the file.
+      const rows = await ds.readings({ meterId, from: rangeStart(range), limit: 10_000 });
+      await shareReadingsCsv(meterId, range, rows);
     } catch (e) {
       const m = userMessage(e);
       showToast({
@@ -133,7 +194,9 @@ export default function MeterDetailScreen() {
     <Screen
       edges={[]}
       contentStyle={{ paddingTop: space.sm }}
-      onRefresh={() => Promise.all([latest.refetch(), readings.refetch(), threshold.refetch(), alerts.refetch()])}>
+      onRefresh={() =>
+        Promise.all([latest.refetch(), history.refetch(), today.refetch(), threshold.refetch(), alerts.refetch()])
+      }>
       <Stack.Screen options={{ title }} />
 
       {/* The moment: live figure over the trace */}
@@ -165,14 +228,14 @@ export default function MeterDetailScreen() {
 
         <Segmented accessibilityLabel="Chart metric" value={metric} onChange={setMetric} options={METRICS} />
 
-        {readings.isPending && !readings.data ? (
+        {history.isPending && !history.data ? (
           <Skeleton height={190} />
-        ) : readings.isError && !readings.data ? (
-          <ErrorState error={readings.error} onRetry={() => readings.refetch()} retrying={readings.isFetching} />
+        ) : history.isError && !history.data ? (
+          <ErrorState error={history.error} onRetry={() => history.refetch()} retrying={history.isFetching} />
         ) : points.length < 2 ? (
           <EmptyState title="No readings in this range" body={`Nothing was recorded in the last ${range}`} />
         ) : (
-          <View style={{ opacity: readings.isPlaceholderData ? 0.5 : 1 }}>
+          <View style={{ opacity: history.isPlaceholderData ? 0.5 : 1 }}>
             <LineChart
               points={points}
               height={190}
@@ -180,6 +243,8 @@ export default function MeterDetailScreen() {
               format={metricFormat[metric]}
               label={METRICS.find((m) => m.value === metric)!.label}
               live={live}
+              zero={metric === 'power' || metric === 'current'}
+              formatTick={range === '7d' ? weekday : undefined}
             />
           </View>
         )}
@@ -196,15 +261,44 @@ export default function MeterDetailScreen() {
       <StatStrip
         items={[
           { label: `Energy ${range}`, value: formatEnergy(energy) },
+          { label: 'Idle time', value: formatHours(totals.hours.idle), sub: formatEnergy(totals.kwh.idle) },
           {
             label: 'Power factor',
             value: formatPf(reading?.power_factor),
             sub: threshold.data ? `Min ${formatPf(threshold.data.low_power_factor_threshold)}` : undefined,
             tone: pfLow ? 'critical' : 'default',
           },
-          { label: 'Frequency', value: formatNumber(reading?.frequency, 2), sub: 'Hz' },
         ]}
       />
+
+      {today.data?.length ? (
+        <Section title="Today" footer="Teal is working, amber is powered but idle. Marks show shift changes.">
+          <Group inset style={{ gap: space.sm }}>
+            <StateStrip
+              points={today.data}
+              reference={reference}
+              dayStart={dayStart}
+              bucketMs={15 * 60_000}
+              height={28}
+            />
+            <Row style={{ justifyContent: 'space-between' }}>
+              {['00', '06', '12', '18', '24'].map((h) => (
+                <AppText key={h} variant="mono" tone="faint" style={{ fontSize: 10 }}>
+                  {h}
+                </AppText>
+              ))}
+            </Row>
+          </Group>
+        </Section>
+      ) : null}
+
+      {bars.length > 1 ? (
+        <Section title={range === '7d' ? 'Energy per day' : 'Energy per hour'}>
+          <Group inset>
+            <EnergyBars bars={bars} />
+          </Group>
+        </Section>
+      ) : null}
 
       {reading ? (
         <Section title="Phases">
@@ -279,13 +373,13 @@ export default function MeterDetailScreen() {
       <Group>
         <ListRow
           onPress={exportCsv}
-          left={<Icon as={Download} tone={readings.data?.length ? 'accent' : 'faint'} />}
+          left={<Icon as={Download} tone={history.data?.length ? 'accent' : 'faint'} />}
           title={
-            <AppText variant="label" tone={readings.data?.length ? 'accent' : 'faint'}>
+            <AppText variant="label" tone={history.data?.length ? 'accent' : 'faint'}>
               {exporting ? 'Preparing export' : 'Export readings'}
             </AppText>
           }
-          subtitle={`Last ${range} as CSV · ${readings.data?.length ?? 0} rows`}
+          subtitle={`Every reading from the last ${range}, as CSV`}
           accessibilityLabel={`Export last ${range} of readings as CSV`}
         />
       </Group>
