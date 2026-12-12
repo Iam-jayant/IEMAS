@@ -88,7 +88,16 @@ export function AuthField({
               setFocused(false);
               onBlur?.(e);
             }}
-            style={[styles.input, { color: t.c.text }, Platform.OS === 'web' && styles.webInput]}
+            style={[
+              styles.input,
+              { color: t.c.text },
+              // Browser autofill and password extensions recolour filled inputs
+              // (black text on our dark field). The inline fill colour wins.
+              Platform.OS === 'web' && [
+                styles.webInput,
+                { WebkitTextFillColor: t.c.text, caretColor: t.c.accent } as object,
+              ],
+            ]}
             {...input}
           />
         </View>

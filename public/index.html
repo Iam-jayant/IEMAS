@@ -50,8 +50,13 @@
         user-select: none;
         -webkit-touch-callout: none;
       }
-      input:-webkit-autofill {
-        -webkit-text-fill-color: #f1f5f9;
+      :root {
+        color-scheme: dark;
+      }
+      /* Hold off the browser's autofill highlight; the text colour is set
+         on the input itself, from the theme. */
+      input:-webkit-autofill,
+      input:-webkit-autofill:focus {
         transition: background-color 9999s;
       }
       /* On a wide screen, keep the phone layout centred. */
