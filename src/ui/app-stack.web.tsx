@@ -18,8 +18,10 @@ function WebStack({ screenOptions, ...props }: ComponentProps<typeof Stack>) {
           ...(modal ? TransitionPresets.ModalSlideFromBottomIOS : TransitionPresets.SlideFromRightIOS),
           animation: 'default',
           headerMode: 'screen',
-          cardStyle: given && 'contentStyle' in given ? (given.contentStyle as object) : { flex: 1 },
           ...given,
+          // Always flex: 1. Without it a card grows to its content and the
+          // screen's own ScrollView never scrolls.
+          cardStyle: [{ flex: 1 }, given && 'contentStyle' in given ? (given.contentStyle as object) : null],
         };
       }}
     />
