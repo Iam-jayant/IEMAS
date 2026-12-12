@@ -1,13 +1,30 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type TextInputInstance,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { useAuth } from '@/auth/auth-provider';
+import { AuthField } from '@/features/sign-in/auth-field';
+import { LoadTrace } from '@/features/sign-in/load-trace';
 import { toAppError } from '@/lib/errors';
-import { AppText, Button, LiveDot, Row, TextField } from '@/ui/primitives';
-import { font, space, useTheme } from '@/ui/theme';
+import { setPreferences, usePreferences } from '@/state/preferences';
+import { useReducedMotion } from '@/ui/a11y';
+import { BrandMark } from '@/ui/boot-screen';
+import { Icon } from '@/ui/icon';
+import { CircleHelp, Lock, Mail } from '@/ui/icons';
+import { AppText, Button, Row } from '@/ui/primitives';
+import { font, hairline, space, useTheme } from '@/ui/theme';
 
 const Credentials = z.object({
   email: z.string().trim().email('Enter a valid email address'),
@@ -16,12 +33,38 @@ const Credentials = z.object({
 
 export default function LoginScreen() {
   const t = useTheme();
+  const reduced = useReducedMotion();
   const { signInWithPassword, signInDemo, supabaseAvailable } = useAuth();
-  const [email, setEmail] = useState('');
+  const { lastEmail } = usePreferences();
+  const [typedEmail, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'password' | 'demo' | null>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const email = lastEmail ?? typedEmail;
+
+  // The sheet rises once on arrival; a rejected sign-in shakes it.
+  const [enter] = useState(() => new Animated.Value(0));
+  const [shake] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: reduced ? 0 : 420,
+      easing: Easing.bezier(0.2, 0.8, 0.2, 1),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [enter, reduced]);
+
+  const reject = () => {
+    if (reduced) return;
+    shake.setValue(0);
+    Animated.sequence(
+      [1, -1, 0.6, -0.6, 0].map((toValue) =>
+        Animated.timing(shake, { toValue, duration: 55, useNativeDriver: Platform.OS !== 'web' }),
+      ),
+    ).start();
+  };
 
   const submit = async () => {
     if (busy) return; // double-tap guard
@@ -30,14 +73,17 @@ export default function LoginScreen() {
     if (!parsed.success) {
       const f = parsed.error.flatten().fieldErrors;
       setFieldErrors({ email: f.email?.[0], password: f.password?.[0] });
+      reject();
       return;
     }
     setFieldErrors({});
     setBusy('password');
     try {
       await signInWithPassword(parsed.data.email, parsed.data.password);
+      setPreferences({ lastEmail: parsed.data.email });
     } catch (e) {
       setFormError(toAppError(e).message);
+      reject();
     } finally {
       setBusy(null);
     }
@@ -53,100 +99,173 @@ export default function LoginScreen() {
     }
   };
 
+  const switchAccount = () => {
+    setPreferences({ lastEmail: null });
+    setEmail('');
+    setPassword('');
+    setFieldErrors({});
+    setFormError(null);
+  };
+
+  const legal = (doc: 'privacy' | 'terms') => router.push({ pathname: '/legal/[doc]', params: { doc } });
+
   return (
-    <SafeAreaView style={[styles.flex, { backgroundColor: t.c.bg }]}>
+    <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: t.c.bg }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.container}>
-          <Row style={{ gap: space.sm }}>
-            <LiveDot />
-            <AppText variant="heading" style={{ fontFamily: font.display, fontSize: 18 }}>
-              LEM
-            </AppText>
-            <AppText variant="label" tone="faint">
-              Energy Monitor
-            </AppText>
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          bounces={false}>
+          <Row style={styles.bar}>
+            <Row style={{ gap: space.sm }}>
+              <BrandMark size={28} />
+              <AppText variant="heading" style={{ fontFamily: font.display, fontSize: 18 }}>
+                LEM
+              </AppText>
+            </Row>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Help"
+              onPress={() => router.push('/help')}
+              style={styles.help}>
+              <Icon as={CircleHelp} tone="faint" size={22} />
+            </Pressable>
           </Row>
 
-          <View style={styles.headline}>
-            <AppText variant="display" accessibilityRole="header">
-              Every meter on the plant floor, live
-            </AppText>
-            <AppText tone="muted">
-              Load, power factor and threshold alerts from the IEMAS meters, in your pocket on the shop floor.
-            </AppText>
+          <View style={styles.hero}>
+            <LoadTrace />
           </View>
 
-          <View style={{ gap: space.lg }}>
-            {supabaseAvailable ? (
-              <>
-                <TextField
-                  label="Work email"
-                  value={email}
-                  onChangeText={setEmail}
-                  autoCapitalize="none"
-                  autoComplete="email"
-                  keyboardType="email-address"
-                  textContentType="username"
-                  returnKeyType="next"
-                  error={fieldErrors.email}
-                  editable={!busy}
-                />
-                <TextField
-                  label="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                  autoComplete="password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  onSubmitEditing={submit}
-                  error={fieldErrors.password}
-                  editable={!busy}
-                />
-                {formError ? (
-                  <AppText tone="critical" accessibilityRole="alert">
-                    {formError}
+          <Animated.View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: t.c.surface,
+                borderColor: t.c.border,
+                opacity: enter,
+                transform: [
+                  { translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [56, 0] }) },
+                  { translateX: shake.interpolate({ inputRange: [-1, 1], outputRange: [-10, 10] }) },
+                ],
+              },
+            ]}>
+            <SafeAreaView edges={['bottom']} style={{ gap: space.lg }}>
+              {supabaseAvailable && lastEmail ? (
+                <View style={styles.account}>
+                  <View style={[styles.avatar, { backgroundColor: t.c.accentWash }]}>
+                    <AppText style={{ fontFamily: font.display, fontSize: 22, color: t.c.accentInk }}>
+                      {lastEmail.charAt(0).toUpperCase()}
+                    </AppText>
+                  </View>
+                  <View style={styles.flex}>
+                    <AppText variant="title" accessibilityRole="header" style={{ fontSize: 22, lineHeight: 28 }}>
+                      Welcome back
+                    </AppText>
+                    <AppText variant="caption" tone="muted" numberOfLines={1}>
+                      {lastEmail}
+                    </AppText>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ gap: space.xs }}>
+                  <AppText variant="title" accessibilityRole="header">
+                    {supabaseAvailable ? 'Sign in' : 'Try the demo plant'}
                   </AppText>
-                ) : null}
-                <Button label="Sign in" onPress={submit} loading={busy === 'password'} disabled={busy === 'demo'} />
-                <Button
-                  variant="ghost"
-                  compact
-                  label="Forgot password?"
-                  onPress={() => router.push('/forgot-password')}
-                />
-              </>
-            ) : null}
-            <Button
-              label="Explore the demo plant"
-              variant={supabaseAvailable ? 'secondary' : 'primary'}
-              onPress={demo}
-              loading={busy === 'demo'}
-              disabled={busy === 'password'}
-              accessibilityHint="Signs in on this device with a simulated plant. No data leaves the phone."
-            />
-            <AppText variant="caption" tone="faint" style={{ textAlign: 'center' }}>
-              {supabaseAvailable
-                ? 'No account? Your plant administrator can invite you'
-                : 'Account sign-in is not set up for this build'}
-            </AppText>
-            <Row style={{ justifyContent: 'center', gap: space.lg }}>
-              <Button variant="ghost" compact label="Help" onPress={() => router.push('/help')} />
+                  <AppText tone="muted">
+                    {supabaseAvailable
+                      ? 'See what every meter on the floor is drawing.'
+                      : 'Account sign-in is not set up for this build.'}
+                  </AppText>
+                </View>
+              )}
+
+              {supabaseAvailable ? (
+                <>
+                  {!lastEmail ? (
+                    <AuthField
+                      label="Work email"
+                      icon={Mail}
+                      value={typedEmail}
+                      onChangeText={setEmail}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      keyboardType="email-address"
+                      textContentType="username"
+                      returnKeyType="next"
+                      onSubmitEditing={() => passwordRef.current?.focus()}
+                      error={fieldErrors.email}
+                      editable={!busy}
+                    />
+                  ) : null}
+                  <AuthField
+                    inputRef={passwordRef}
+                    label="Password"
+                    icon={Lock}
+                    secure
+                    value={password}
+                    onChangeText={setPassword}
+                    autoCapitalize="none"
+                    autoComplete="password"
+                    textContentType="password"
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
+                    error={fieldErrors.password}
+                    editable={!busy}
+                  />
+                  {formError ? (
+                    <AppText tone="critical" accessibilityRole="alert">
+                      {formError}
+                    </AppText>
+                  ) : null}
+                  <Button
+                    label="Sign in"
+                    onPress={submit}
+                    loading={busy === 'password'}
+                    disabled={busy === 'demo'}
+                    style={styles.primary}
+                  />
+                  <Row style={styles.links}>
+                    {lastEmail ? (
+                      <Button variant="ghost" compact label="Use another account" onPress={switchAccount} />
+                    ) : (
+                      <View />
+                    )}
+                    <Button
+                      variant="ghost"
+                      compact
+                      label="Forgot password?"
+                      onPress={() => router.push('/forgot-password')}
+                    />
+                  </Row>
+                  <View style={[styles.rule, { backgroundColor: t.c.border }]} />
+                </>
+              ) : null}
+
               <Button
-                variant="ghost"
-                compact
-                label="Privacy"
-                onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'privacy' } })}
+                variant={supabaseAvailable ? 'ghost' : 'primary'}
+                label="Explore the demo plant"
+                onPress={demo}
+                loading={busy === 'demo'}
+                disabled={busy === 'password'}
+                accessibilityHint="Signs in on this device with a simulated plant. No data leaves the phone."
               />
-              <Button
-                variant="ghost"
-                compact
-                label="Terms"
-                onPress={() => router.push({ pathname: '/legal/[doc]', params: { doc: 'terms' } })}
-              />
-            </Row>
-          </View>
-        </View>
+              <Row style={styles.legal}>
+                <Pressable accessibilityRole="link" onPress={() => legal('privacy')} hitSlop={10}>
+                  <AppText variant="caption" tone="faint">
+                    Privacy
+                  </AppText>
+                </Pressable>
+                <Pressable accessibilityRole="link" onPress={() => legal('terms')} hitSlop={10}>
+                  <AppText variant="caption" tone="faint">
+                    Terms
+                  </AppText>
+                </Pressable>
+              </Row>
+            </SafeAreaView>
+          </Animated.View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -154,15 +273,23 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  container: {
-    flex: 1,
+  scroll: { flexGrow: 1, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  bar: { justifyContent: 'space-between', paddingHorizontal: space.xl, paddingTop: space.sm },
+  help: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -space.md },
+  hero: { flexGrow: 1, justifyContent: 'flex-end', minHeight: 96, paddingTop: space.lg, marginBottom: -space.xs },
+  sheet: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: hairline,
+    borderBottomWidth: 0,
     paddingHorizontal: space.xl,
-    paddingTop: space.lg,
-    paddingBottom: space.xl,
-    maxWidth: 520,
-    width: '100%',
-    alignSelf: 'center',
-    gap: space.xxl,
+    paddingTop: space.xl,
+    paddingBottom: space.lg,
   },
-  headline: { flex: 1, justifyContent: 'center', gap: space.md },
+  account: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 54, borderRadius: 16 },
+  links: { justifyContent: 'space-between' },
+  rule: { height: hairline },
+  legal: { justifyContent: 'center', gap: space.xl },
 });

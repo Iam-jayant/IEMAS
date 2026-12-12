@@ -51,3 +51,6 @@ export { default as Vibrate } from 'lucide-react-native/icons/vibrate';
 export { default as Wind } from 'lucide-react-native/icons/wind';
 export { default as Wrench } from 'lucide-react-native/icons/wrench';
 export { default as Zap } from 'lucide-react-native/icons/zap';
+export { default as Eye } from 'lucide-react-native/icons/eye';
+export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
+export { default as Lock } from 'lucide-react-native/icons/lock';
