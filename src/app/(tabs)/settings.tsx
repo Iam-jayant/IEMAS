@@ -123,6 +123,10 @@ export default function SettingsScreen() {
         </Group>
       ) : null}
 
+      <Section title="Energy cost" footer="Used to estimate cost from energy. Set it to your plant's tariff.">
+        <TariffField />
+      </Section>
+
       <Section title="Preferences">
         <Group>
           <ListRow
@@ -250,5 +254,26 @@ export default function SettingsScreen() {
 
       <Button variant="danger" label="Sign out" onPress={confirmSignOut} />
     </Screen>
+  );
+}
+
+function TariffField() {
+  const { tariffPerKwh } = usePreferences();
+  const [text, setText] = useState(String(tariffPerKwh));
+  const value = Number(text.replace(',', '.'));
+  const valid = Number.isFinite(value) && value > 0 && value <= 1000;
+  return (
+    <TextField
+      accessibilityLabel="Rupees per kilowatt hour"
+      label="Rupees per kWh"
+      keyboardType="decimal-pad"
+      value={text}
+      onChangeText={(next) => {
+        setText(next);
+        const n = Number(next.replace(',', '.'));
+        if (Number.isFinite(n) && n > 0 && n <= 1000) setPreferences({ tariffPerKwh: n });
+      }}
+      error={valid ? null : 'Enter a price above 0'}
+    />
   );
 }

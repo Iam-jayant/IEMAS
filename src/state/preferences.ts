@@ -29,6 +29,8 @@ export const PreferencesSchema = z.object({
 
   // First-run and release flow
   onboardingDone: z.boolean().catch(false),
+  /** Electricity price used to turn kWh into money, in rupees. */
+  tariffPerKwh: z.number().positive().max(1000).catch(8.5),
   /** Last account signed in on this device, so sign-in only asks for the password. */
   lastEmail: z.string().email().nullable().catch(null),
   /** App version whose "What's new" the user has seen. null = fresh install. */
@@ -65,6 +67,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   hapticsEnabled: true,
   chaosMode: false,
   onboardingDone: false,
+  tariffPerKwh: 8.5,
   lastEmail: null,
   lastSeenVersion: null,
   pushPrimerSeen: false,

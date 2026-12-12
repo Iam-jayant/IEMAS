@@ -91,3 +91,9 @@ export function signalLabel(rssi: number | null | undefined): string {
   if (rssi >= -75) return `Fair (${rssi} dBm)`;
   return `Weak (${rssi} dBm)`;
 }
+
+/** Rupees with Indian digit grouping, no paise: these are estimates. */
+export function formatMoney(rupees: number | null | undefined): string {
+  if (typeof rupees !== 'number' || !Number.isFinite(rupees)) return '—';
+  return `₹${Math.round(rupees).toLocaleString('en-IN')}`;
+}
