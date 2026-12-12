@@ -20,8 +20,12 @@
         "EXPO_PUBLIC_APP_ENV": "development",
         "EXPO_PUBLIC_DATA_SOURCE": "demo"
       },
-      "ios": { "simulator": false },
-      "android": { "buildType": "apk" }
+      "ios": {
+        "simulator": false
+      },
+      "android": {
+        "buildType": "apk"
+      }
     },
     "preview": {
       "extends": "base",
@@ -33,7 +37,9 @@
         "EXPO_PUBLIC_APP_ENV": "preview",
         "EXPO_PUBLIC_DATA_SOURCE": "demo"
       },
-      "android": { "buildType": "apk" }
+      "android": {
+        "buildType": "apk"
+      }
     },
     "production": {
       "extends": "base",
@@ -45,12 +51,30 @@
         "EXPO_PUBLIC_APP_ENV": "production",
         "EXPO_PUBLIC_DATA_SOURCE": "live"
       },
-      "android": { "buildType": "app-bundle" }
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
+    "apk": {
+      "extends": "base",
+      "distribution": "internal",
+      "env": {
+        "APP_ENV": "production",
+        "EXPO_PUBLIC_APP_ENV": "production",
+        "EXPO_PUBLIC_DATA_SOURCE": "live",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://eznoblkwiacpjnziiuwd.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_p9F_EZijQK24atjb5z6HTA_zQCURprw"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
     "production": {
-      "android": { "track": "internal" },
+      "android": {
+        "track": "internal"
+      },
       "ios": {}
     }
   }
