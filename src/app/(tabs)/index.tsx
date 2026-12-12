@@ -15,7 +15,7 @@ import {
   stateTotals,
 } from '@/domain/history';
 import { summarizeFleet } from '@/domain/rules';
-import { AlertCard } from '@/features/alert-card';
+import { AlertItem } from '@/features/alert-item';
 import { Chips, DayStrip } from '@/features/home-filters';
 import { MachineBoard } from '@/features/machine-board';
 import { formatEnergy, formatMoney, formatPct, formatPower, formatTime } from '@/lib/format';
@@ -315,9 +315,9 @@ export default function HomeScreen() {
               <AppText tone="muted">Every meter is inside its thresholds</AppText>
             </Group>
           ) : (
-            <View style={{ gap: space.md }}>
+            <Group>
               {unacked.slice(0, 2).map((a) => (
-                <AlertCard
+                <AlertItem
                   key={a.id}
                   alert={a}
                   meterName={nameOf.get(a.meter_id)}
@@ -325,7 +325,7 @@ export default function HomeScreen() {
                   onAcknowledge={(id) => act.mutate({ id, action: 'acknowledge' })}
                 />
               ))}
-            </View>
+            </Group>
           )}
         </Section>
       ) : null}

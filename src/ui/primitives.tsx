@@ -264,11 +264,6 @@ export function GroupItem({ index, count, children }: { index: number; count: nu
     <View
       style={{
         backgroundColor: t.c.surface,
-        borderColor: t.c.border,
-        borderLeftWidth: hairline,
-        borderRightWidth: hairline,
-        borderTopWidth: first ? hairline : 0,
-        borderBottomWidth: last ? hairline : 0,
         borderTopLeftRadius: first ? radius.lg : 0,
         borderTopRightRadius: first ? radius.lg : 0,
         borderBottomLeftRadius: last ? radius.lg : 0,

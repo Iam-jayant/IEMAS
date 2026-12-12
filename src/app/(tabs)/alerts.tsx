@@ -1,30 +1,29 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMemo, useState } from 'react';
-import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { RefreshControl } from 'react-native';
 
 import { useAlertAction, useAlerts, useMeters } from '@/data/hooks';
 import type { Alert } from '@/domain/models';
 import { alertSeverity, type Severity } from '@/domain/rules';
-import { AlertCard, severityIcon } from '@/features/alert-card';
+import { AlertItem } from '@/features/alert-item';
 import { severityLabel } from '@/features/components';
 import { useNow } from '@/lib/use-now';
-import { Icon } from '@/ui/icon';
-import { AppText, Row, Segmented, tap } from '@/ui/primitives';
+import { AppText, Button, GroupItem, Segmented } from '@/ui/primitives';
 import { Screen } from '@/ui/screen';
 import { EmptyState, ErrorState, SkeletonList } from '@/ui/states';
-import { radius, space, toneColor, useTheme } from '@/ui/theme';
+import { space, useTheme } from '@/ui/theme';
 
-type View_ = 'open' | 'all';
+type View_ = 'open' | 'history';
+type Only = 'all' | Severity;
 
 const ORDER: Severity[] = ['critical', 'warning', 'info'];
-const TONE = { critical: 'critical', warning: 'warn', info: 'info' } as const;
 
-type Item = { type: 'header'; severity: Severity; count: number } | { type: 'alert'; alert: Alert };
+type Item = { type: 'header'; severity: Severity } | { type: 'alert'; alert: Alert; index: number; count: number };
 
 export default function AlertsScreen() {
   const t = useTheme();
   const [view, setView] = useState<View_>('open');
-  const [only, setOnly] = useState<Severity | null>(null);
+  const [only, setOnly] = useState<Only>('all');
   const alerts = useAlerts({ activeOnly: view === 'open' });
   const meters = useMeters();
   const act = useAlertAction();
@@ -44,10 +43,10 @@ export default function AlertsScreen() {
   }, [alerts.data]);
 
   const items: Item[] = groups
-    .filter((g) => g.list.length && (!only || g.severity === only))
+    .filter((g) => g.list.length && (only === 'all' || g.severity === only))
     .flatMap((g) => [
-      { type: 'header' as const, severity: g.severity, count: g.list.length },
-      ...g.list.map((alert) => ({ type: 'alert' as const, alert })),
+      { type: 'header' as const, severity: g.severity },
+      ...g.list.map((alert, index) => ({ type: 'alert' as const, alert, index, count: g.list.length })),
     ]);
 
   const refresh = async () => {
@@ -59,62 +58,35 @@ export default function AlertsScreen() {
     }
   };
 
+  const total = alerts.data?.length ?? 0;
   const unacked = (alerts.data ?? []).filter((a) => !a.acknowledged && !a.dismissed).length;
+  const count = (severity: Severity) => groups.find((g) => g.severity === severity)!.list.length;
 
   return (
     <Screen
       title="Alerts"
-      subtitle={view === 'open' ? (unacked ? `${unacked} need action` : 'Nothing needs action') : 'Last 200 alerts'}
+      subtitle={view === 'history' ? 'Last 200 alerts' : unacked ? `${unacked} need action` : 'Nothing needs action'}
+      right={
+        <Button
+          variant="ghost"
+          compact
+          label={view === 'open' ? 'History' : 'Open only'}
+          onPress={() => setView(view === 'open' ? 'history' : 'open')}
+        />
+      }
       scroll={false}
       contentStyle={{ paddingBottom: 0, gap: space.md }}>
       <Segmented
-        accessibilityLabel="Alert view"
-        value={view}
-        onChange={setView}
+        accessibilityLabel="Severity"
+        value={only}
+        onChange={setOnly}
         options={[
-          { value: 'open', label: 'Open' },
-          { value: 'all', label: 'History' },
+          { value: 'all', label: `All ${total}` },
+          { value: 'critical', label: `Critical ${count('critical')}` },
+          { value: 'warning', label: `Warning ${count('warning')}` },
+          { value: 'info', label: `Minor ${count('info')}` },
         ]}
       />
-      {/* Counts by severity, which also filter the list. */}
-      <Row style={{ gap: space.sm }}>
-        {groups.map((g) => {
-          const selected = only === g.severity;
-          const color = toneColor(t, TONE[g.severity]);
-          return (
-            <Pressable
-              key={g.severity}
-              accessibilityRole="button"
-              accessibilityState={{ selected }}
-              accessibilityLabel={`${g.list.length} ${severityLabel[g.severity]}. ${selected ? 'Showing only these' : 'Show only these'}`}
-              onPress={() => {
-                tap();
-                setOnly(selected ? null : g.severity);
-              }}
-              style={[
-                styles.tile,
-                {
-                  backgroundColor: selected ? color.bg : t.c.surface,
-                  borderColor: selected ? color.fg : 'transparent',
-                },
-              ]}>
-              <Row style={{ gap: space.xs }}>
-                <Icon
-                  as={severityIcon[g.severity]}
-                  tone={g.severity === 'critical' ? 'critical' : g.severity === 'warning' ? 'warn' : 'muted'}
-                  size={16}
-                />
-                <AppText variant="caption" tone="muted" numberOfLines={1}>
-                  {severityLabel[g.severity]}
-                </AppText>
-              </Row>
-              <AppText variant="title" numeric style={{ fontSize: 26, lineHeight: 30 }}>
-                {g.list.length}
-              </AppText>
-            </Pressable>
-          );
-        })}
-      </Row>
       {alerts.isPending ? (
         <SkeletonList rows={6} />
       ) : alerts.isError && !alerts.data ? (
@@ -126,32 +98,38 @@ export default function AlertsScreen() {
           getItemType={(i) => i.type}
           renderItem={({ item }) =>
             item.type === 'header' ? (
-              <AppText variant="heading" accessibilityRole="header" style={styles.header}>
+              <AppText
+                variant="label"
+                tone="faint"
+                accessibilityRole="header"
+                style={{ paddingTop: space.lg, paddingBottom: space.sm, paddingHorizontal: space.lg }}>
                 {severityLabel[item.severity]}
-                <AppText variant="caption" tone="faint">
-                  {'  '}
-                  {item.count}
-                </AppText>
               </AppText>
             ) : (
-              <View style={{ paddingBottom: space.md }}>
-                <AlertCard
+              <GroupItem index={item.index} count={item.count}>
+                <AlertItem
                   alert={item.alert}
                   meterName={nameOf.get(item.alert.meter_id)}
                   now={now}
                   onAcknowledge={(id) => act.mutate({ id, action: 'acknowledge' })}
                 />
-              </View>
+              </GroupItem>
             )
           }
           contentContainerStyle={{ paddingBottom: space.xxxl * 2 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.c.textFaint} />}
           ListEmptyComponent={
             <EmptyState
-              title={view === 'open' ? 'Nothing needs action' : 'No alerts yet'}
+              title={
+                only !== 'all' && total
+                  ? 'None at this severity'
+                  : view === 'open'
+                    ? 'Nothing needs action'
+                    : 'No alerts yet'
+              }
               body={
                 view === 'open'
-                  ? 'Every meter is inside its thresholds. New alerts appear here as they happen.'
+                  ? 'New alerts appear here as they happen.'
                   : 'Alerts are raised when a meter crosses its power or power factor threshold'
               }
             />
@@ -161,8 +139,3 @@ export default function AlertsScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  tile: { flex: 1, borderRadius: radius.lg, borderWidth: 1.5, padding: space.md, gap: space.xs },
-  header: { paddingVertical: space.sm },
-});
