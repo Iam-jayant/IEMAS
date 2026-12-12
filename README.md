@@ -9,7 +9,7 @@ Built with **Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router · Ta
 
 **[Open the live demo](https://lemken-energy-monitor.onrender.com)** and tap **Explore the demo plant**. No account needed. On a phone, use *Add to Home Screen* to run it full screen.
 
-**Android:** [download the APK](https://expo.dev/artifacts/eas/OqmsjUVnhE6ykPjaD6pJlWLnSZfeAZjzyJOx9-Iede0.apk) (built with EAS; link valid until 26 December 2026). Open it on the phone and allow installing from that source.
+**Android:** [download the APK](https://github.com/Iam-jayant/IEMAS/releases/download/lem-v1.0.0/LEM-1.0.0.apk) (built with EAS). Open it on the phone and allow installing from that source.
 
 The meter readings are simulated; no real plant data is used.
 
