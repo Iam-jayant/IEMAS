@@ -148,7 +148,8 @@ export function StatStrip({ items }: { items: { label: string; value: string; su
             numberOfLines={1}
             adjustsFontSizeToFit
             tone={it.tone ?? 'default'}
-            style={{ fontSize: 22, lineHeight: 28 }}>
+            // adjustsFontSizeToFit does nothing on web, so long values step down.
+            style={{ fontSize: it.value.length > 6 ? 18 : 22, lineHeight: 28 }}>
             {it.value}
           </AppText>
           {it.sub ? (
